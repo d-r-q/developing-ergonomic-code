@@ -6,4 +6,4 @@ draft: false
 
 :imagesdir: /effects-diagram/images/spec
 
-include::content/effects-diagram/specification-base.adoc[]
+include::specification-base.adoc[]
