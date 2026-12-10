@@ -58,7 +58,7 @@ Elite performers — группа с лучшими показателями д�
 * 0-15% деплоев требовали срочного вмешательства, например отката или хотфикса.
 * Восстановление после неудачного деплоя — меньше часа.
 
-Есть и другие публикации подобные: link:https://kultrix.com/research/where-development-hours-go[раз], https://www.atlassian.com/blog/ai-sdlc-index[два] и link:https://assets-eu-01.kc-usercontent.com/55017e37-262d-017b-afd6-daa9468cbc30/b68bf5fd-fa26-4bfd-b8b7-b9cffe5907ef/2024-tidelift-state-of-the-open-source-maintainer-report-1.pdf#page=18[три].
+Есть и другие подобные публикации: link:https://kultrix.com/research/where-development-hours-go[раз], https://www.atlassian.com/blog/ai-sdlc-index[два] и link:https://assets-eu-01.kc-usercontent.com/55017e37-262d-017b-afd6-daa9468cbc30/b68bf5fd-fa26-4bfd-b8b7-b9cffe5907ef/2024-tidelift-state-of-the-open-source-maintainer-report-1.pdf#page=18[три].
 Но у них цифры либо примерно такие же, либо хуже, и DORA выглядит наиболее авторитетной среди всех моих находок.
 ====
 
