@@ -1,7 +1,7 @@
 theme = "coder-portfolio"
 defaultContentLanguage = "ru"
 baseURL = "https://azhidkov.pro/"
-ignoreFiles = ['-pdf.adoc$', '(^|/)drafts/projects(/|$)']
+ignoreFiles = ['-pdf.adoc$']
 
 [markup.asciidocExt]
     workingFolderCurrent = true
