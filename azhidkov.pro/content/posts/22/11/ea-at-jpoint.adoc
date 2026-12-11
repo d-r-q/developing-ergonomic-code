@@ -77,12 +77,16 @@ _В полной мере относится и к ЭП_
 
 В общем пишите меньше простого года, продолжая разделять ввод-ввывод и обработку данных и реализую обработку данных (и только её) в виде чистых функций - и будет вам простое девелоперское счастье:)
 
-.Сравнение ROP-а на монадах и пролетарского ROP-а
-[cols="1,1"]
-|===
+++++
+<link rel="stylesheet" href="/css/code-comparison.css">
+++++
 
-a|
-https://git.codemonsters.team/guides/ddd-code-toolkit/src/branch/dev/src/main/kotlin/team/codemonsters/ddd/toolkit/domain/subscriberDataUpdate/SubscriberDataUpdateService.kt#L22[Ссылка на репозиторий]
+.Сравнение ROP-а на монадах и пролетарского ROP-а
+[.code-comparison]
+--
+.ROP на монадах
+[.comparison-example,caption=""]
+====
 [source,kotlin]
 ----
 fun dataUpdateProcess(
@@ -135,9 +139,11 @@ private fun prepareRequest(
 // updateSubscriber на самом деле не делает ничего, поэтому
 // я его опустил
 ----
+====
 
-a|
-
+.Пролетарский ROP
+[.comparison-example,caption=""]
+====
 [source,kotlin]
 ----
 suspend fun dataUpdateProcess(
@@ -169,8 +175,10 @@ suspend fun getSubscriber(
     return SubscriberDataUpdate.emerge(dataUpdate, dataUpdateDto)
 }
 ----
+====
+--
 
-|===
+https://git.codemonsters.team/guides/ddd-code-toolkit/src/branch/dev/src/main/kotlin/team/codemonsters/ddd/toolkit/domain/subscriberDataUpdate/SubscriberDataUpdateService.kt#L22[Ссылка на репозиторий]
 
 (1) взял из https://git.codemonsters.team/guides/ddd-code-toolkit/src/commit/76cc94ced11f969d934afbfecf30ed7ddcafc5e6/src/main/kotlin/team/codemonsters/ddd/toolkit/domain/subscriberDataUpdate/SubscriberDataUpdate.kt#L22[оригинального кода].
 

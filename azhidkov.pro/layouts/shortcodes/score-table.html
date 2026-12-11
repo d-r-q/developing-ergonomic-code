@@ -1,0 +1,21 @@
+{{ $rows := split (trim .Inner " \r\n") "\n" }}
+{{ $headers := split (index $rows 0) "|" }}
+<div class="table-block score-table">
+  <table>
+    <caption>{{ .Get 0 }}</caption>
+    <thead>
+      <tr>{{ range $headers }}<th scope="col">{{ trim . " \r" }}</th>{{ end }}</tr>
+    </thead>
+    <tbody>
+      {{ range after 1 $rows }}
+        {{ $cells := split . "|" }}
+        <tr>
+          <th scope="row">{{ trim (index $cells 0) " \r" }}</th>
+          {{ range $i, $value := after 1 $cells }}
+            <td class="halign-center"><span class="score-label" aria-hidden="true">{{ trim (index $headers (add $i 1)) " \r" }}</span>{{ trim $value " \r" }}</td>
+          {{ end }}
+        </tr>
+      {{ end }}
+    </tbody>
+  </table>
+</div>

@@ -38,6 +38,10 @@
       <link rel="stylesheet" href="{{ . | absURL }}">
     {{ end }}
 
+    {{ range .Params.stylesheets }}
+      <link rel="stylesheet" href="{{ . | relURL }}">
+    {{ end }}
+
     <link rel="icon" type="image/png" href="{{ "images/favicon-32x32.png" | relURL }}" sizes="32x32">
     <link rel="icon" type="image/png" href="{{ "images/favicon-16x16.png" | relURL }}" sizes="16x16">
 

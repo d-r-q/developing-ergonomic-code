@@ -228,14 +228,35 @@ only screen and (max-width: 760px), (min-device-width: 768px) and (max-device-wi
         font-size: 1.6em;
     }
 
-	/* Force table to not be like tables anymore */
-	table, thead, tbody, th, td, tr {
-		display: block;
-	}
+    .table-block:not(.layout, .mobile-stack, .talks-table) {
+        overflow-x: auto;
+    }
 
+    /* The standard Asciidoctor renderer emits tables without a wrapper. */
+    table.tableblock:not(.layout, .mobile-stack, .talks-table) {
+        display: block;
+        overflow-x: auto;
+    }
 
-    td {
-        padding: 0px 1.2em;
+    :is(.table-block:not(.layout, .mobile-stack, .talks-table) > table,
+        table.tableblock:not(.layout, .mobile-stack, .talks-table)) > :is(thead, tbody, tfoot) > tr > :is(th, td) {
+        padding: .35em .5em;
+    }
+
+    /* Stack the cells used to lay out content on narrow screens. */
+    :where(:is(.layout, .mobile-stack, .talks-table, .admonitionblock, .hdlist, .portfolio) > table,
+    table:is(.layout, .mobile-stack, .talks-table, .linenotable)) {
+        display: block;
+
+        & > :where(thead, tbody, tfoot),
+        & > :where(thead, tbody, tfoot) > tr,
+        & > :where(thead, tbody, tfoot) > tr > :is(th, td) {
+            display: block;
+        }
+
+        & > :where(thead, tbody, tfoot) > :where(tr) > td {
+            padding: 0 1.2em;
+        }
     }
 
 }
@@ -327,51 +348,45 @@ table.layout th, table.layout td, div.layout table tbody tr td, div.content tabl
     border: 0px;
 }
 
-/* Migration map: compact code-to-code mapping table */
-table.tableblock.migration-map,
-.table-block.migration-map > table {
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 0;
-    border-top: 1px solid #d6dde2 !important;
-    border-bottom: 1px solid #d6dde2 !important;
-}
+/* AsciiDoc data tables, with either renderer's markup. */
+:is(.table-block:not(.layout, .talks-table, .mobile-stack, .ergo-table, .tz) > table,
+    table.tableblock:not(.layout, .talks-table, .mobile-stack, .ergo-table, .tz)) {
+    font-variant-numeric: tabular-nums;
 
-table.tableblock.migration-map th.tableblock,
-table.tableblock.migration-map td.tableblock,
-.table-block.migration-map > table th,
-.table-block.migration-map > table td {
-    border: 0 !important;
-    padding: 0.5rem 0.85rem;
-    vertical-align: middle;
-    line-height: 1.25;
-}
+    & > :is(thead, tbody, tfoot) > tr > :is(th, td) {
+        border: 0;
+        padding: .55em clamp(.4em, 1.5vw, .9em);
+        line-height: 1.4;
+        text-align: start;
+        vertical-align: middle;
+    }
 
-table.tableblock.migration-map thead th.tableblock,
-.table-block.migration-map > table thead th {
-    background: #f4f7f9;
-    font-weight: 700;
-    color: #1b242b;
-    border-bottom: 1px solid #d6dde2 !important;
-}
+    & > thead > tr > th {
+        background: #f3f5f6;
+        color: #303940;
+        font-weight: 600;
+    }
 
-table.tableblock.migration-map tbody tr + tr td.tableblock,
-.table-block.migration-map > table tbody tr + tr td {
-    border-top: 1px solid #e6ebef !important;
-}
+    & > tbody > tr + tr > :is(th, td) {
+        border-top: 1px solid #e1e5e8;
+    }
 
-table.tableblock.migration-map td.tableblock + td.tableblock,
-table.tableblock.migration-map th.tableblock + th.tableblock,
-.table-block.migration-map > table td + td,
-.table-block.migration-map > table th + th {
-    border-left: 1px solid #e2e8ec !important;
-}
+    & > tfoot > tr > td {
+        border-top: 2px solid #c5cdd2;
+        font-weight: 600;
+    }
 
-table.tableblock.migration-map .content,
-table.tableblock.migration-map .content .paragraph,
-table.tableblock.migration-map .content .paragraph p,
-.table-block.migration-map p {
-    margin: 0;
+    & > :is(thead, tbody, tfoot) > tr > .halign-right {
+        text-align: end;
+    }
+
+    & > :is(thead, tbody, tfoot) > tr > .halign-center {
+        text-align: center;
+    }
+
+    & > :is(tbody, tfoot) > tr > :is(th, td) > p.tableblock:only-child {
+        margin: 0;
+    }
 }
 
 /* Asciidoctor: ensure frame/grid-none tables are truly borderless */

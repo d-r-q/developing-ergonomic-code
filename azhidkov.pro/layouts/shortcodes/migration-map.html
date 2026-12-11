@@ -1,0 +1,12 @@
+<div class="code-comparison code-comparison-inline">
+  {{ range split (trim .Inner "\n\r ") "\n" }}
+    <div class="comparison-pair">
+      {{ range $column, $value := split . "|" }}
+        <figure class="comparison-example">
+          <figcaption>{{ index $.Params $column }}</figcaption>
+          <code>{{ trim $value " \r" | htmlEscape | replaceRE "([._])" "${1}<wbr>" | safeHTML }}</code>
+        </figure>
+      {{ end }}
+    </div>
+  {{ end }}
+</div>

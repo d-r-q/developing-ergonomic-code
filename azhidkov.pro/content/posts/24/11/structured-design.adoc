@@ -581,7 +581,7 @@ image::repackage-after.png[link={imagesdir}/repackage-after.png]
 
 Для большей наглядности приведу структурные схемы до и после:
 
-[cols=2]
+[.mobile-stack,cols=2]
 |===
 
 a|
@@ -796,7 +796,7 @@ public void assignOrders() {
 
 С простотой кода тоже всё стало существенно лучше:
 
-[cols=2]
+[.mobile-stack,cols=2]
 |===
 
 a|

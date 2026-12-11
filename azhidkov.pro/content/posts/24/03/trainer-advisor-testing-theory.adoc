@@ -155,13 +155,24 @@ image::tests-structure.drawio.svg[]
 
 В Trainer Advisor это выглядит так:
 
-[Attributes]
-|===
-|Тестовый код| Продовый код
-a|image::2024-02-19-11-03-45.png[]
-a|image::2024-02-19-11-07-44.png[]
-|===
+++++
+<link rel="stylesheet" href="/css/code-comparison.css">
+++++
 
+[.code-comparison]
+--
+.Тестовый код
+[.comparison-example,caption=""]
+====
+image::2024-02-19-11-03-45.png[]
+====
+
+.Продовый код
+[.comparison-example,caption=""]
+====
+image::2024-02-19-11-07-44.png[]
+====
+--
 
 [NOTE]
 ====

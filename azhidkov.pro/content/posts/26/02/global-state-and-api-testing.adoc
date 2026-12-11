@@ -176,7 +176,7 @@ image::2026-02-04-14-49-23.png[]
 
 Интернет полон мемов, высмеивающих юнит-тесты.
 
-[Attributes,cols="^,^,^",frame=none,grid=none]
+[.mobile-stack,cols="^,^,^",frame=none,grid=none]
 |===
 a|image::2026-02-03-11-13-53.png[width=310]
 a|image::2026-02-04-09-10-51.png[width=310]

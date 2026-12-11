@@ -194,12 +194,15 @@ image::2025-10-01-10-51-01.png[]
 Первый подход к реализации загрузки событий календарей гугла (с распараллеливанием и обработкой ошибок) у меня вышел откровенно стрёмный.
 Благо хорошие тесты развязывают руки свободно рефакторить любой код, поэтому при финализации фичи я его существенно причесал:
 
-[Attributes]
-|===
-|До |После 
+++++
+<link rel="stylesheet" href="/css/code-comparison.css">
+++++
 
-a|
-
+[.code-comparison]
+--
+.До
+[.comparison-example,caption=""]
+====
 [source,kotlin]
 ----
 override fun findCalendarItemsInInterval(
@@ -253,8 +256,11 @@ override fun findCalendarItemsInInterval(
 }
 
 ----
-a|
+====
 
+.После
+[.comparison-example,caption=""]
+====
 [source,kotlin]
 ----
 override fun findCalendarItemsInInterval(
@@ -309,8 +315,8 @@ private fun List<CompletableFuture<GoogleCalendarItemsFetchResult>>.awaitAll()
         : List<GoogleCalendarItemsFetchResult> =
     this.map(CompletableFuture<GoogleCalendarItemsFetchResult>::get)
 ----
-
-|===
+====
+--
 
 При том что размер «до» и «после» практически одинаковый, вариант «После» прочитать и понять существенно проще, на мой взгляд.
 

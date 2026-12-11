@@ -321,38 +321,20 @@ fun enable(vararg p0: MapperFeature!): ObjectMapper!' is deprecated. Deprecated 
 После этого вам потребуется заменить несколько методов, а также несколько констант, которые были перемещены в другой класс.
 Вот список изменений в конфигурировании маппера, которые потребовались мне:
 
-[.migration-map%autowidth,cols="1,1",options="header",frame=none,grid=none]
-|===
-|Jackson 2 |Jackson 3
-
-a|`objectMapper.registerModule(module)`
-a|`builder.addModule(module)`
-
-a|`mapper.configure(DeserializationFeature.xxx, false)`
-a|`builder.disable(DateTimeFeature.xxx)`
-
-a|`mapper.enable(MapperFeature.xxx);`
-a|`builder.enable(MapperFeature.xxx)`
-
-a|`SerializationFeature.WRITE_DATES_AS_TIMESTAMPS`
-a|`DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS`
-
-a|`SerializationFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS`
-a|`DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS`
-
-a|`SerializationFeature.WRITE_DATES_WITH_CONTEXT_TIME_ZONE`
-a|`DateTimeFeature.WRITE_DATES_WITH_CONTEXT_TIME_ZONE`
-
-a|`DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE`
-a|`DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE`
-
-a|`JsonParser.Feature.STRICT_DUPLICATE_DETECTION`
-a|`StreamReadFeature.STRICT_DUPLICATE_DETECTION`
-
-a|`JsonGenerator.Feature.STRICT_DUPLICATE_DETECTION`
-a|`StreamWriteFeature.STRICT_DUPLICATE_DETECTION`
-
-|===
+++++
+<link rel="stylesheet" href="/css/code-comparison.css">
+{{< migration-map "Jackson 2" "Jackson 3" >}}
+objectMapper.registerModule(module) | builder.addModule(module)
+mapper.configure(DeserializationFeature.xxx, false) | builder.disable(DateTimeFeature.xxx)
+mapper.enable(MapperFeature.xxx); | builder.enable(MapperFeature.xxx)
+SerializationFeature.WRITE_DATES_AS_TIMESTAMPS | DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS
+SerializationFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS | DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS
+SerializationFeature.WRITE_DATES_WITH_CONTEXT_TIME_ZONE | DateTimeFeature.WRITE_DATES_WITH_CONTEXT_TIME_ZONE
+DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE | DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE
+JsonParser.Feature.STRICT_DUPLICATE_DETECTION | StreamReadFeature.STRICT_DUPLICATE_DETECTION
+JsonGenerator.Feature.STRICT_DUPLICATE_DETECTION | StreamWriteFeature.STRICT_DUPLICATE_DETECTION
+{{< /migration-map >}}
+++++
 
 
 [source,java]
