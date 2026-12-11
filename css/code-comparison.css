@@ -1,0 +1,111 @@
+.code-comparison {
+    margin-block: 1.5rem;
+}
+
+.code-comparison > .content,
+.code-comparison .comparison-pair {
+    display: grid;
+    gap: var(--comparison-gap, 1.5rem);
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+}
+
+@media (min-width: 760px) {
+    .code-comparison > .content,
+    .code-comparison .comparison-pair {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.code-comparison .comparison-example {
+    margin: 0;
+}
+
+.code-comparison .comparison-example > figcaption {
+    margin-bottom: .4rem;
+    font-weight: 600;
+}
+
+.code-comparison .listing-block + .listing-block,
+.code-comparison .image-block + .image-block {
+    margin-top: 1rem;
+}
+
+.code-comparison .listing-block > figcaption {
+    margin-bottom: .4rem;
+    font-size: .9em;
+}
+
+.code-comparison .listing-block > pre {
+    box-sizing: border-box;
+    margin: 0;
+    overflow-x: auto;
+    padding: .8rem 1rem;
+}
+
+.code-comparison .listing-block > pre > code {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    padding: 0;
+    font-family: "Fira Mono", monospace;
+    white-space: pre;
+}
+
+.code-comparison .image-block {
+    margin-inline: 0;
+}
+
+.code-comparison-inline {
+    --comparison-gap: .35rem;
+}
+
+.code-comparison-inline .comparison-pair {
+    padding-block: .75rem;
+    border-top: 1px solid #dfe4e7;
+}
+
+.code-comparison-inline .comparison-example {
+    display: grid;
+    grid-template-columns: 6.4rem minmax(0, 1fr);
+    column-gap: .6rem;
+    align-items: baseline;
+}
+
+.code-comparison-inline .comparison-example > figcaption {
+    margin-bottom: 0;
+    font-size: .85em;
+}
+
+.code-comparison-inline .comparison-example > code {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    background: transparent;
+    font-family: "Fira Mono", monospace;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 760px) {
+    .code-comparison-inline {
+        --comparison-gap: 1.5rem;
+    }
+
+    .code-comparison-inline .comparison-example {
+        display: block;
+    }
+
+    .code-comparison-inline .comparison-pair:first-child figcaption {
+        margin-bottom: .4rem;
+        font-size: 1em;
+    }
+
+    .code-comparison-inline .comparison-pair + .comparison-pair figcaption {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+}

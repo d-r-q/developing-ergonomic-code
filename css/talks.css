@@ -1,0 +1,75 @@
+.talk-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+    column-gap: 24px;
+    row-gap: 12px;
+}
+
+.talk-entry + .talk-entry {
+    margin-top: 24px;
+    border-top: 1px solid #cbd4da;
+    padding-top: 24px;
+}
+
+.talk-entry > * {
+    grid-column: 2;
+    margin: 0;
+}
+
+.talk-entry h2 {
+    font-size: 2rem;
+    line-height: 1.2;
+}
+
+.talk-entry p {
+    margin: 0;
+}
+
+.talk-meta {
+    font-size: small;
+}
+
+.talk-entry > :is(.audio-player, .videoblock, .video-block) {
+    grid-column: 1;
+    grid-row: 1 / span 5;
+    align-self: start;
+}
+
+.audio-player {
+    display: flex;
+    flex-direction: column;
+    aspect-ratio: 16 / 9;
+    background: #89ffed;
+}
+
+.audio-player img {
+    width: 100%;
+    height: 0;
+    flex: 1;
+    object-fit: contain;
+}
+
+.talk-entry audio, .talk-entry iframe {
+    display: block;
+    width: 100%;
+}
+
+.talk-entry iframe {
+    height: auto;
+    aspect-ratio: 16 / 9;
+}
+
+@media (max-width: 1000px) {
+    article:has(> .talk-entry) > header h1 {
+        margin-bottom: 24px;
+    }
+
+    .talk-entry {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .talk-entry > *, .talk-entry > :is(.audio-player, .videoblock, .video-block) {
+        grid-column: 1;
+        grid-row: auto;
+    }
+}

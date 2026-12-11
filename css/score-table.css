@@ -1,0 +1,57 @@
+/* Decomposition scores */
+.score-table thead th {
+    hyphens: auto;
+}
+
+.score-table caption {
+    font-weight: 600;
+    text-align: start;
+    margin-bottom: .6em;
+}
+
+.score-table .score-label {
+    display: none;
+}
+
+@media screen and (max-width: 1000px) {
+    .table-block.score-table > table {
+        display: block;
+
+        & caption, & tbody, & tbody tr {
+            display: block;
+        }
+
+        & thead {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
+
+        & tbody > tr {
+            padding: .8em 0;
+            border-top: 1px solid #cbd4da;
+        }
+
+        & tbody > tr > th {
+            display: block;
+            padding: 0 0 .45em;
+            border: 0;
+        }
+
+        & tbody > tr > td.halign-center {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 1em;
+            padding: .15em 0;
+            border: 0;
+        }
+
+        & .score-label {
+            display: inline;
+            color: #495762;
+        }
+    }
+}
