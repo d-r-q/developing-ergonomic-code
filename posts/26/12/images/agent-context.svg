@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="585" viewBox="0 0 400 450" role="img" aria-labelledby="title description">
+  <title id="title">Из чего складывается контекст агента</title>
+  <desc id="description">Мои предпочтения и базовые правила разработки общие для разных проектов. У конкретного проекта есть правила сервиса и описание всей системы.</desc>
+  <style>
+    text { font: 16px system-ui, sans-serif; text-anchor: middle; fill: #24364b }
+    .label { font-size: 15px; font-weight: 600; fill: #53677d }
+    .name { font-size: 18px; font-weight: 700; fill: currentColor }
+    .target { font-size: 20px; font-weight: 700; fill: white }
+    .icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+  </style>
+  <defs>
+    <g id="flow" fill="none" stroke="#71859d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M96 167v7q0 8 8 8h32q8 0 8 8v7m-5-5 5 5 5-5"/>
+      <path d="M304 167v7q0 8-8 8h-32q-8 0-8 8v7m-5-5 5 5 5-5"/>
+    </g>
+  </defs>
+  <text class="label" x="200" y="19">Общее для разных проектов</text>
+  <use href="#flow"/>
+  <use href="#flow" transform="translate(0 450) scale(1 -1)"/>
+  <g transform="translate(0 31)" color="#674299">
+    <rect width="192" height="136" rx="14" fill="#f3edfc"/>
+    <g class="icon" transform="translate(96 26)">
+      <circle cy="-5" r="6"/><path d="M-12 11c0-12 24-12 24 0"/>
+    </g>
+    <text class="name" x="96" y="63">Персональный</text>
+    <text x="96" y="92">Мой стиль кода</text>
+    <text x="96" y="114">и настройки среды</text>
+  </g>
+  <g transform="translate(208 31)" color="#235d9e">
+    <rect width="192" height="136" rx="14" fill="#eaf3ff"/>
+    <path class="icon" transform="translate(96 26)" d="M-7-7l-7 7 7 7M7-7l7 7-7 7M3-11l-6 22"/>
+    <text class="name" x="96" y="63">Базовый</text>
+    <text x="96" y="92">Принципы ЭП, TDD,</text>
+    <text x="96" y="114">работа с задачами</text>
+  </g>
+  <rect x="77" y="202" width="246" height="46" rx="23" fill="#203349"/>
+  <text class="target" x="200" y="232">Контекст агента</text>
+  <g transform="translate(0 283)" color="#914809">
+    <rect width="192" height="136" rx="14" fill="#fff2df"/>
+    <path class="icon" transform="translate(96 26)" d="M0-13l12 6v14L0 13l-12-6V-7ZM-12-7L0 0l12-7M0 0v13"/>
+    <text class="name" x="96" y="63">Сервисный</text>
+    <text x="96" y="92">Границы модулей,</text>
+    <text x="96" y="114">сборка и тесты</text>
+  </g>
+  <g transform="translate(208 283)" color="#116757">
+    <rect width="192" height="136" rx="14" fill="#e1f6ef"/>
+    <g class="icon" transform="translate(96 26)">
+      <circle cy="-9" r="4"/><circle cx="-10" cy="8" r="4"/><circle cx="10" cy="8" r="4"/>
+      <path d="M-2-5l-6 9M2-5l6 9M-6 8H6"/>
+    </g>
+    <text class="name" x="96" y="63">Системный</text>
+    <text x="96" y="92">Связи сервисов</text>
+    <text x="96" y="114">и приложений, стенды</text>
+  </g>
+  <text class="label" x="200" y="443">Для конкретного проекта</text>
+</svg>
