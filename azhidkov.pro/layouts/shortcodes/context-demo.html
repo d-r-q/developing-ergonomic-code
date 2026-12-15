@@ -1,0 +1,46 @@
+{{ $demo := readFile "data/contextDemo.yaml" | transform.Unmarshal }}
+{{ if not (and $demo.prompts $demo.groups) }}
+  {{ errorf "context-demo requires prompts and groups in data/contextDemo.yaml" }}
+{{ end }}
+{{ $first := (index $demo.prompts 0).id }}
+<link rel="stylesheet" href="/css/context-demo.css">
+<div id="context-demo" class="context-demo" role="group" aria-label="Как собирается контекст агента">
+  <div class="cd-header">
+    <div class="cd-picker">
+      <button type="button" aria-label="Предыдущий промпт" disabled>‹</button>
+      <div class="cd-prompts" aria-live="polite">
+        {{ range $i, $prompt := $demo.prompts }}
+          <div data-prompt="{{ .id }}" {{ if $i }}aria-hidden="true"{{ end }}>
+            <small>Промпт {{ add $i 1 }} из {{ len $demo.prompts }}</small>
+            {{ .text }}
+          </div>
+        {{ end }}
+      </div>
+      <button type="button" aria-label="Следующий промпт" disabled>›</button>
+    </div>
+    <div class="cd-key">
+      <span data-state="start">На старте</span>
+      <span data-state="route">По роутингу</span>
+      <span data-state="off">Не загружено</span>
+    </div>
+  </div>
+  <div class="cd-grid" role="group" aria-label="Документы контекста">
+    {{ range $demo.groups }}
+      <div class="cd-group">
+        <strong>{{ .title }}</strong>
+        {{ range .docs }}
+          {{ $start := .start | default "*" }}
+          {{ if .route }}{{ $start = "" }}{{ end }}
+          {{ $state := "off" }}
+          {{ if or (eq $start "*") (eq $start $first) }}{{ $state = "start" }}
+          {{ else if eq .route $first }}{{ $state = "route" }}{{ end }}
+          <details data-start="{{ $start }}" data-route="{{ .route | default "" }}">
+            <summary data-state="{{ $state }}">{{ .name }}</summary>
+            <div>{{ .why }}</div>
+          </details>
+        {{ end }}
+      </div>
+    {{ end }}
+  </div>
+</div>
+<script src="/js/context-demo.js" defer></script>
