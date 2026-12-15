@@ -175,6 +175,36 @@ h1, h2, h3, h4, h5, h6 {
     line-height: 1.6em;
 }
 
+div.content article :is(h2, h3, h4) > a.link {
+    font-weight: inherit !important;
+}
+
+div.content article :is(h2, h3, h4) > a.link:not(:hover, :focus) {
+    text-decoration: none !important;
+}
+
+article h2 {
+    font-size: 3rem;
+    margin-top: 5.6rem;
+}
+
+article h3 {
+    font-size: 2.4rem;
+    margin-top: 4rem;
+}
+
+article h4 {
+    font-size: 2rem;
+    font-weight: normal;
+    margin-top: 2.4rem;
+}
+
+@media (max-width: 480px) {
+    article h2 { font-size: 2.6rem; }
+    article h3 { font-size: 2.2rem; }
+    article h4 { font-size: 1.8rem; }
+}
+
 div.about h1 {
     text-transform: uppercase;
 }
@@ -199,6 +229,10 @@ div.olist ol li, div.ulist ul {
 
 li p {
     margin: 0px;
+}
+
+li p + p {
+    margin-top: 1.6rem;
 }
 
 ul.pagination li {
