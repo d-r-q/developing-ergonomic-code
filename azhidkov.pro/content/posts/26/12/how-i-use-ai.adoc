@@ -417,7 +417,6 @@ Feature: Метод API обновления пользователя (PATCH /us
 
 * xref:/posts/26/12/ai-speed-up.adoc[Эффект от внедрения ИИ]
 * xref:/posts/26/12/how-to-write-high-quality-code.adoc[Эргономичный подход — это технология производства качественного ПО]
-* xref:/posts/23/12/project-e-dev-guideline.adoc[Гайдлайн разработчика Проекта Э]
 * https://ergowiki.azhidkov.pro/docs/production-code/ergo-code-imperatives/[Императивы эргономичного кода] (вики)
 * https://t.me/ergonomic_code/661[Как я начинал разрабатывать с помощью ИИ] (Telegram)
 * https://t.me/ergonomic_code/679[ИИ-похмелье] (Telegram)
