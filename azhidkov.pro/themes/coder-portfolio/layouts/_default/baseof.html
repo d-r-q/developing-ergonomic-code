@@ -70,14 +70,15 @@
   {{ block "goatcounter-config" . }}
   <script>
     window.goatcounter = {
-      path: function (path) {
-        return location.host + path;
+      path: function () {
+        return location.host + location.pathname;
       }
     };
   </script>
   {{ end }}
   <script data-goatcounter="https://azhidkov.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>
+  <script defer src="{{ "js/goatcounter-links.js" | relURL }}" data-site="azhidkov.pro"></script>
   <script src="{{ "js/app.js" | relURL }}"></script>
   {{ with .Site.Params.fixedbarContentAfter }}
   <script>
