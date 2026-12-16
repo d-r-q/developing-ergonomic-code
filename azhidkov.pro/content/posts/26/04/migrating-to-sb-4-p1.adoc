@@ -1108,3 +1108,12 @@ configurations.matching { it.name == "compileClasspath" }.all {
 Поэтому мой совет напоследок — позаботьтесь сегодня о себе через 5-10 лет — дайте себе возможность разрабатывать на современном стеке, а не стеке мезозойского периода:)
 
 А если вы уже последовали моему совету и теперь компилятор требует, чтобы `T` был подтипом `Any`, - вам xref:/posts/26/07/migrating-to-sb-4-p2.adoc#generic-bounds[в следующий пост, про Kotlin].
+
+== Читайте также
+
+* xref:/posts/21/02/210212-jackson-write-object-as-string.adoc[Неэргономичный Jackson]
+* xref:/posts/26/02/global-state-and-api-testing.adoc#_история[Как отличить отсутствие поля в JSON от явного null при обработке PATCH-запросов]
+* xref:/posts/26/12/migrating-to-sb-4-p5.adoc#data-jdbc-test[Куда пропали @DataJdbcTest и @AutoConfigureTestDatabase]
+* xref:/posts/26/12/migrating-to-sb-4-p5.adoc#rest-docs[Почему после миграции перестала работать генерация документации через WebTestClient]
+* https://ergowiki.azhidkov.pro/docs/patterns/rdbms/stateless-objects-migrations/[Миграция объектов БД без состояния] (вики)
+* https://t.me/ergonomic_code/684[Как проходила подготовка статьи о миграции] (Telegram)

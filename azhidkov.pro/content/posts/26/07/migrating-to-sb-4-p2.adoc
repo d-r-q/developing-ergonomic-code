@@ -458,3 +458,11 @@ val Event.id get() = meta.id
 Поменял я версию Spring-а, а компилятор меня ткнул носом ровно в то место, в котором мне надо было разобраться, откуда у меня раньше брался тип ошибки и что я теперь буду отдавать клиентам.
 
 В xref:/posts/26/08/migrating-to-sb-4-p3.adoc#multipart[следующем посте] расскажу, каким образом интеграция с Google Calendar в Trainer Advisor повлияла на обработку ошибки загрузки слишком большого файла.
+
+== Читайте также
+
+* xref:/posts/22/05/kotlin-reasoning-locality.adoc#_no_nulls_allowed[Kotlin и локальность рассуждений]
+* xref:/posts/26/10/migrating-to-sb-4-p4.adoc#temporal[Конвертация Timestamp в Temporal в Spring Data JDBC 4]
+* https://ergowiki.azhidkov.pro/docs/terminology/functional-error-handling/#_нуллабельный_тип_результата_функции[Нуллабельный тип результата функции] (вики)
+* https://t.me/ergonomic_code/146[Null, Optional и нуллабельные типы Kotlin] (Telegram)
+* https://t.me/ergonomic_code/145[Тони Хоар о своей ошибке на миллиард долларов] (Telegram)
