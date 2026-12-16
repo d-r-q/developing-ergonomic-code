@@ -450,3 +450,9 @@ UPDATE users
 А потом прогнал бы эти же тесты на SDJ 4.
 
 Ну а про то, как запустить хоть какие-нибудь тесты, если у вас при старте WireMock-а вываливается `NoSuchMethodError`, расскажу в xref:/posts/26/12/migrating-to-sb-4-p5.adoc#wiremock[последней части этой серии].
+
+== Читайте также
+
+* xref:/posts/26/12/migrating-to-sb-4-p5.adoc#data-jdbc-test[Куда пропали @DataJdbcTest и @AutoConfigureTestDatabase]
+* https://ergowiki.azhidkov.pro/docs/patterns/sdj/aggregate-pattern/[Шаблон Kotlin-класса агрегата] (вики)
+* https://t.me/ergonomic_code/692[Ради чего стоит мигрировать на Spring Boot 4] (Telegram)

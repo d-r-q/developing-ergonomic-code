@@ -432,3 +432,10 @@ bucket4j = "0.14.0"
 Причём если бы во втором тесте я проверял ровно то, что у меня написано в названии теста, то он бы прекрасно прошёл.
 
 В xref:/posts/26/10/migrating-to-sb-4-p4.adoc#jdbc-audit[следующем посте] расскажу про проблемы с миграцией на Spring Data JDBC 4 и в частности про то, как я умудрился сломать тест, который должен был сломаться в 2099-м году.
+
+== Читайте также
+
+* xref:/posts/25/09/ta-google-integration.adoc#_тестирование_интеграции_с_google_oauth_и_google_calendars[Тестирование интеграции с Google OAuth и Google Calendars]
+* https://ergowiki.azhidkov.pro/docs/patterns/testing/use-noop-password-encoder/[Используйте фейковый кодировщик паролей] (вики)
+* https://ergowiki.azhidkov.pro/docs/patterns/testing/for-response-api-methods/[Методы `*ForResponse` в тестовых клиентах API] (вики)
+* https://t.me/ergonomic_code/441[Как подключить Spring Security к MockMvcWebTestClient] (Telegram)
