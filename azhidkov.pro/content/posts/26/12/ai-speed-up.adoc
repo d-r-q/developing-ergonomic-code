@@ -162,3 +162,4 @@ image::time-5.svg["Доля рабочего времени по месяцам"
 * https://t.me/ergonomic_code/661[Как я начинал разрабатывать с помощью ИИ] (Telegram)
 * https://t.me/ergonomic_code/679[ИИ-похмелье] (Telegram)
 * https://t.me/ergonomic_code/716[Простые CRUD-приложения — это сложно] (Telegram)
+* https://t.me/mad_ai_herder/[Записки очумелого погонщика ИИ/ИИ-луддита с биполярочкой] (мой Telegram-канал)

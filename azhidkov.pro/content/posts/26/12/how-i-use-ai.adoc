@@ -420,3 +420,4 @@ Feature: Метод API обновления пользователя (PATCH /us
 * https://ergowiki.azhidkov.pro/docs/production-code/ergo-code-imperatives/[Императивы эргономичного кода] (вики)
 * https://t.me/ergonomic_code/661[Как я начинал разрабатывать с помощью ИИ] (Telegram)
 * https://t.me/ergonomic_code/679[ИИ-похмелье] (Telegram)
+* https://t.me/mad_ai_herder/[Записки очумелого погонщика ИИ/ИИ-луддита с биполярочкой] (мой Telegram-канал)
