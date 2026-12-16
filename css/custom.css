@@ -369,6 +369,18 @@ article {
     margin-bottom: 10em
 }
 
+.post-series ol {
+    padding-left: 1.4em;
+}
+
+.post-series li {
+    margin: 0;
+}
+
+article:has(> .post-series) :is(h2, h3, p, li, dd) {
+    overflow-wrap: anywhere;
+}
+
 div.epigraph {
     text-align: right;
     font-size: small;
