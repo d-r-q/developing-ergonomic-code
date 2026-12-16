@@ -14,6 +14,7 @@ aliases:
 ---
 :icons: font
 :sectlinks:
+:relfilesuffix: /
 :imagesdir: /posts/23/07/images
 
 == Введение
@@ -351,3 +352,15 @@ image::tasks-decomposition.jpg[link={imagesdir}/tasks-decomposition.jpg]
 . Автоматизация тестирования снижает количество багов и трудозатрат на их устранение. Минимум в два раза;
 . Мотивация команды имеет огромное влияние на трудозатраты.
   От 30% дополнительных трудозатрат в случае низкой мотивации.
+
+== Читайте также
+
+* xref:/posts/23/09/project-e-part1.adoc[Как я превратил легаси-проект в конфетку за полгода. Том 1]
+* xref:/posts/23/10/project-e-part2.adoc[Как я превратил легаси-проект в конфетку за полгода. Том 2]
+* xref:/posts/23/12/project-e-dev-guideline.adoc[Гайдлайн разработчика Проекта Э]
+* xref:/posts/24/11/structured-design.adoc#_кейс_3_project_e[Структурный дизайн на примере Проекта Э]
+* xref:/posts/26/12/ai-speed-up.adoc[Эффект от внедрения ИИ]
+* xref:/posts/26/12/how-to-write-high-quality-code.adoc[Эргономичный подход — это технология производства качественного ПО]
+* https://t.me/ergonomic_code/373[О неудачном релизе Проекта Э и количестве багов] (Telegram)
+* https://t.me/ergonomic_code/387[Как оценивать сцепленность кода на основании истории изменений Проекта Э] (Telegram)
+* https://t.me/ergonomic_code/704[Нагрузочное тестирование Проекта Э] (Telegram)

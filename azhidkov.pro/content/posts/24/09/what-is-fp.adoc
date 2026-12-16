@@ -16,6 +16,7 @@ aliases:
 :rouge-theme: github
 :icons: font
 :sectlinks:
+:relfilesuffix: /
 :toc:
 :toclevels: 4
 :toc-title: Содержание
@@ -247,3 +248,13 @@ public class DiscountsService {
 // Репозиторий
 public interface OrdersRepo : JpaRepository<Order, Long> {}
 ----
+
+== Читайте также
+
+* xref:/posts/23/10/why-fp.adoc[ФП виновно в снижении стоимости программ. Вот мои доказательства, господа присяжные заседатели]
+* xref:/posts/24/11/structured-design.adoc#_шаг_3_выделение_записи_связки_коробок_с_коробами_из_бизнес_логики[Как отделить запись в БД от бизнес-логики]
+* xref:/posts/22/05/lazy-eval-for-func-arch.adoc[Ленивые вычисления для реализации функциональной архитектуры]
+* https://ergowiki.azhidkov.pro/docs/principles/operations/pure-functions/[Реализуйте бизнес-логику в виде чистых функций] (вики)
+* https://t.me/ergonomic_code/393[Data-Oriented Programming, или пролетарское ФП] (Telegram)
+* https://t.me/ergonomic_code/372[Впечатления от Functional Design Роберта Мартина] (Telegram)
+* https://t.me/ergonomic_code/556[Почему я решил отказаться от функциональной архитектуры и что от неё осталось в ЭП] (Telegram)

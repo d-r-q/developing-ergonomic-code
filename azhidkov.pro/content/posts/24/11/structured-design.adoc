@@ -13,6 +13,7 @@ tags:
 :rouge-theme: github
 :icons: font
 :sectlinks:
+:relfilesuffix: /
 :imagesdir: /posts/24/11/images
 :toc:
 :toc-levels: 6
@@ -962,3 +963,15 @@ Project Daniel показывает, как без своевременного 
 
 В общем: разделяйте io и бизнес-логику и идеи из структурного дизайна и современных книг по функциональному программированию вам в помощь.
 И будет вам простое девелоперское щясте.
+
+== Читайте также
+
+* xref:/posts/24/09/what-is-fp.adoc[Что я имею ввиду под ФП]
+* xref:/posts/23/10/why-fp.adoc[ФП виновно в снижении стоимости программ]
+* xref:/posts/22/05/lazy-eval-for-func-arch.adoc[Ленивые вычисления для реализации функциональной архитектуры]
+* xref:/posts/23/08/emias-integration.adoc[Дизайн интеграции с ЕМИАС]
+* https://ergowiki.azhidkov.pro/docs/models/ergo-arch/#_проекция_структуры_поведения_процедурная_модель[Проекция структуры поведения в Эргономичной архитектуре] (вики)
+* https://ergowiki.azhidkov.pro/docs/models/ergo-arch/#_построение_структурной_диаграммы[Как построить структурную диаграмму] (вики)
+* https://t.me/ergonomic_code/464[Графы вызовов одной и той же функции до и после применения функциональной архитектуры] (Telegram)
+* https://t.me/ergonomic_code/387[Кент Бек о сцепленности и связанности] (Telegram)
+* https://t.me/ergonomic_code/549[Видеозапись доклада со Joker 2024] (Telegram)

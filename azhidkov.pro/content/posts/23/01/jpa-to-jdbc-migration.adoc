@@ -11,6 +11,7 @@ aliases:
 ---
 :icons: font
 :sectlinks:
+:relfilesuffix: /
 
 [NOTE]
 --
@@ -144,3 +145,15 @@ https://www.youtube.com/watch?v=WB8S_miQNvM[Как поделить модель
 В качестве JDBC-агрегатов в петклинике у меня бы были хозяин-животные, ветеринар, приёмы
 Приёмы я бы сделал отдельным агрегатом потому что их количество в рамках агрегата хозяина ни чем не ограничено.
 А ещё потому что их точно рано или поздно захочется привязать к ветеринару и в таком случае они будут иметь смысл даже если удалить хозяев и питомцев.
+
+== Читайте также
+
+* xref:/posts/21/04/why-jpa-should-be-avoided.adoc[Почему следует избегать использования JPA/Hibernate в продакшене]
+* xref:/posts/22/04/220401-aggregates.adoc#_методика_декомпозиции_модели_информации_на_агрегаты[Методика декомпозиции модели информации на агрегаты]
+* xref:/posts/23/11/immutable-relation-data-model-v2.adoc[Нотация описания неизменяемой модели данных]
+* xref:/posts/26/10/migrating-to-sb-4-p4.adoc[Что может пойти не так при миграции на Spring Data JDBC 4]
+* https://ergowiki.azhidkov.pro/docs/principles/domain/decomopose-model-to-aggregates/[Декомпозиция модели на небольшие слабосвязанные агрегаты] (вики)
+* https://ergowiki.azhidkov.pro/docs/patterns/sdj/aggregate-pattern/[Шаблон Kotlin-класса агрегата для Spring Data JDBC] (вики)
+* https://t.me/ergonomic_code/442[Сравнение двух докладов о миграции с JPA на Spring Data JDBC] (Telegram)
+* https://t.me/ergonomic_code/484[Демопроекты с энергичной загрузкой и динамическими запросами в Spring Data JDBC] (Telegram)
+* https://t.me/ergonomic_code/692[Типизированные пути в Criteria API и merge в Spring Data JDBC 4.1] (Telegram)

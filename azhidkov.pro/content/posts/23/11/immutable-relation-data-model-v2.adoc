@@ -13,6 +13,7 @@ aliases:
 :rouge-theme: github
 :icons: font
 :sectlinks:
+:relfilesuffix: /
 :imagesdir: /posts/23/11/images
 
 [NOTE]
@@ -148,3 +149,15 @@ image::ieerm-example.drawio.svg[]
 == Заключение
 
 В этом посте я представил нотацию, которую использую для моделирования данных и дополнительные ограничения на модель, которые делают её пригодной для реализации в виде неизменяемых структур данных, хранящихся в БД.
+
+== Читайте также
+
+* xref:/posts/23/11/irdm-answers.adoc[Ответы на вопросы по Эргономичной нотации ER-модели]
+* xref:/posts/24/01/trainer-advisor-modeling.adoc[Проектирование модели данных клинического мышления в Trainer Advisor]
+* xref:/posts/22/04/220401-aggregates.adoc[Агрегаты]
+* xref:/posts/22/04/220401-aggregates.adoc#_как_программировать_связи[Как программировать связи между агрегатами]
+* https://ergowiki.azhidkov.pro/docs/models/ergo-arch/#_проекция_структуры_данных_эргономичная_модель_данных_эмд[Эргономичная модель данных] (вики)
+* https://ergowiki.azhidkov.pro/docs/models/ergo-arch/#_моделирование_связи_многие_ко_многим[Моделирование связи многие ко многим] (вики)
+* https://ergowiki.azhidkov.pro/docs/patterns/sdj/aggregate-pattern/[Шаблон Kotlin-класса агрегата] (вики)
+* https://t.me/ergonomic_code/134[Рич Хикки об эпохальной модели времени] (Telegram)
+* https://t.me/ergonomic_code/393[Data-Oriented Programming и неизменяемые структуры данных] (Telegram)

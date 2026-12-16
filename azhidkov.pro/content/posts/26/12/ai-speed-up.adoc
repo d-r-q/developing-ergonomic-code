@@ -11,6 +11,7 @@ tags:
 :rouge-theme: github
 :icons: font
 :sectlinks:
+:relfilesuffix: /
 :toc:
 :toclevels: 4
 :toc-title: Содержание
@@ -152,3 +153,12 @@ image::time-3.svg["Часы на функциональность на один 
 image::time-4.svg["Доля рабочего времени по периодам"]
 
 image::time-5.svg["Доля рабочего времени по месяцам"]
+
+== Читайте также
+
+* xref:/posts/26/12/how-i-use-ai.adoc[Работа с ИИ здорового человека]
+* xref:/posts/26/12/how-to-write-high-quality-code.adoc#_анализ_отчётов_о_выполненных_работах[Анализ отчётов о выполненных работах]
+* xref:/posts/23/07/project-e-results.adoc[Сравнение эффективности работы команд Проекта Э до и после реинжиниринга]
+* https://t.me/ergonomic_code/661[Как я начинал разрабатывать с помощью ИИ] (Telegram)
+* https://t.me/ergonomic_code/679[ИИ-похмелье] (Telegram)
+* https://t.me/ergonomic_code/716[Простые CRUD-приложения — это сложно] (Telegram)
