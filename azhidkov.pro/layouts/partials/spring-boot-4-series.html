@@ -1,0 +1,13 @@
+<nav class="post-series" aria-label="Миграция на Spring Boot 4">
+  <ol>
+    {{ range sort (where site.RegularPages "Params.sb4_part" "gt" 0) "Params.sb4_part" }}
+      <li>
+        {{ if eq .RelPermalink $.RelPermalink }}
+          <strong aria-current="page">{{ .Params.sb4_topic }}</strong>
+        {{ else }}
+          <a href="{{ .RelPermalink }}">{{ .Params.sb4_topic }}</a>
+        {{ end }}
+      </li>
+    {{ end }}
+  </ol>
+</nav>

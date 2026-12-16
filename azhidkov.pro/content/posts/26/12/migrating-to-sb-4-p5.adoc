@@ -1,0 +1,508 @@
+---
+title: "Мигрируем на Spring Boot 4. Что может пойти не так в тестах"
+linkTitle: "Spring Boot 4. Тесты"
+description: "Что мне пришлось починить в самих тестах, чтобы с их помощью выяснить, что я сломал в приложении при миграции на Spring Boot 4."
+date: 2026-12-14T12:00:00+07:00
+draft: false
+sb4_part: 5
+sb4_topic: Тесты
+tags:
+- spring-boot
+- ergo-testing
+- kotlin
+- trainer-advisor
+stylesheets:
+- css/code-comparison.css
+---
+:source-highlighter: rouge
+:rouge-theme: github
+:icons: font
+:sectlinks:
+:relfilesuffix: /
+:toc:
+:toclevels: 3
+:toc-title: Содержание
+
+В xref:/posts/26/04/migrating-to-sb-4-p1.adoc[первом посте] этой серии я писал, что в процессе миграции пяти моих проектов на Spring Boot 4 я собрал порядка 50 проблем.
+
+Вообще-то, если рассказывать про эти проблемы в том порядке, в котором их приходилось решать, то с этого поста стоило бы начать серию.
+Потому что, прежде чем выяснять с помощью тестов, что я сломал в приложении, мне пришлось починить сами тесты.
+А в нескольких проектах ещё и сборку тестов.
+
+В общем, давайте попробуем прогнать тесты.
+
+[source,bash]
+----
+./gradlew test
+----
+
+== Если есть Testcontainers ...
+
+[#testcontainers]
+=== ... и вы доверили управление версиями зависимостей Spring Boot-у
+
+Для запуска PostgreSQL с помощью Testcontainers у меня в нескольких проектах в `build.gradle.kts` были прописаны две зависимости.
+
+[source,kotlin]
+----
+testImplementation("org.testcontainers:junit-jupiter")
+testImplementation("org.testcontainers:postgresql")
+----
+
+И после миграции на Spring Boot 4 Gradle перестал находить обе эти зависимости.
+
+[source,text]
+----
+Could not find org.testcontainers:junit-jupiter:.
+Could not find org.testcontainers:postgresql:.
+----
+
+Обратите внимание на двоеточие перед точкой.
+Между ними по идее должна быть версия зависимости.
+
+Я её у себя в `build.gradle.kts` не указывал, т.к. эту работу за меня делал Spring Boot Dependency Management.
+А в Spring Boot 4 переехали на Testcontainers 2, в которых https://github.com/testcontainers/testcontainers-java/releases/tag/2.0.0[переименовали артефакты].
+И, соответственно, в BOM-е версий для артефактов со старыми именами больше нет.
+
+Ниже привожу список переименований, на которые я нарвался в своих проектах.
+Общий для всех зависимостей `org.testcontainers:` я опустил.
+
+++++
+{{< migration-map "1.x" "2.x" >}}
+junit-jupiter | testcontainers-junit-jupiter
+postgresql | testcontainers-postgresql
+rabbitmq | testcontainers-rabbitmq
+minio | testcontainers-minio
+selenium | testcontainers-selenium
+{{< /migration-map >}}
+++++
+
+Заодно с исправлением импортов можно местами поудалять звёздочки.
+
+[source,diff]
+----
+- import org.testcontainers.containers.PostgreSQLContainer
++ import org.testcontainers.postgresql.PostgreSQLContainer
+
+- val pgContainer: PostgreSQLContainer<*> by lazy {
++ val pgContainer: PostgreSQLContainer by lazy {
+      PostgreSQLContainer("postgres:15.2")
+  }
+----
+
+Ну и если вы, как и я, переиспользуете контейнеры между запусками тестов, то я бы после миграции хотя бы раз прогнал тесты с созданием контейнеров с нуля.
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/24/04/trainer-advisor-testing-test-suite-setup.adoc#_запуск_контейнеров_с_помощью_testcontainers[Как запустить PostgreSQL в тестах с помощью Testcontainers]
+* xref:/posts/24/07/project-r-test-setup.adoc#_реюз_контейнера[Как переиспользовать контейнеры между запусками тестов]
+====
+
+[#selenium]
+=== ... и вы НЕ доверили управление версиями зависимостей Spring Boot-у
+
+А вот в e2e-тестах xref:/posts/23/11/trainer-advisor.adoc[Trainer Advisor] у меня всё замечательно собралось.
+И отвалилось в рантайме при попытке запустить браузер.
+
+[source,text]
+----
+java.lang.NoClassDefFoundError:
+    org/testcontainers/shaded/org/apache/commons/lang3/SystemUtils
+    at org.testcontainers.containers.BrowserWebDriverContainer.configure(...)
+----
+
+Казалось бы, надо добавить зависимость на `org.apache.commons:commons-lang3`.
+Но если присмотреться к полному имени потерявшегося класса, то можно заметить, что начинается оно с `org/testcontainers/shaded/`.
+Т.е. сколько бы я версий `commons-lang3` ни добавил в classpath, класса с *таким* именем я там не получу.
+
+Полез в каталог версий и обнаружил там алиас `testcontainers-selenium`, указывающий на `org.testcontainers:selenium:1.21.3`.
+Притом что сам `org.testcontainers:testcontainers` у меня уже версии 2.0.3.
+
+Т.е. тут артефакт надо поменять на `org.testcontainers:testcontainers-selenium` из той же версии Testcontainers, что и основной модуль.
+Забавно, что в моём случае правильное имя артефакта всё это время было написано в имени алиаса:)
+
+Ну и опять же поправить импорт и выкинуть `<*>`.
+
+[source,diff]
+----
+- import org.testcontainers.containers.BrowserWebDriverContainer
++ import org.testcontainers.selenium.BrowserWebDriverContainer
+
+- val container: BrowserWebDriverContainer<*> by lazy {
++ val container: BrowserWebDriverContainer by lazy {
+----
+
+== Если есть Spring Boot Starter Test ...
+
+[#data-jdbc-test]
+=== ... и вы используете @DataJdbcTest
+
+Если вы для тестирования аудитинга в Spring Data JDBC использовали `@DataJdbcTest`, то после миграции можете обнаружить, что у вас из classpath-а пропали и `@DataJdbcTest`, и `@AutoConfigureTestDatabase`.
+
+Тут, как и в случае с боевыми зависимостями, мне потребовалось добавить соответствующий стартер.
+
+[source,kotlin]
+----
+testImplementation("org.springframework.boot:spring-boot-starter-data-jdbc-test")
+----
+
+И поправить импорты.
+
+[source,kotlin]
+----
+import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
+----
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/26/10/migrating-to-sb-4-p4.adoc#jdbc-audit[Что изменилось в аудитинге Spring Data JDBC 4]
+* xref:/posts/26/04/migrating-to-sb-4-p1.adoc#_и_автоконфигурируемые_зависимости_без_стартеров[Каким зависимостям в Spring Boot 4 понадобились стартеры]
+====
+
+[#spy-bean]
+=== ... и вы используете @SpyBean
+
+Один из способов сломать инфраструктуру в нужном мне месте при тестировании обработки ошибок - завернуть соответствующий бин в Mockito-шного шпиона.
+
+В одном из проектов я для этого завёл следующую тестовую конфигурацию.
+
+[source,kotlin]
+----
+@TestConfiguration
+class UnderLoadTestConfig {
+
+    @SpyBean
+    private lateinit var profilesRepo: ProfilesRepo
+
+}
+----
+
+И в тех тестах, где мне нужен был шпион на репозиторий профилей, подключал этот конфиг.
+
+[source,kotlin]
+----
+@ContextConfiguration(classes = [UnderLoadTestConfig::class])
+class PatchSettingsUnderLoadTests(
+    @Autowired private val profilesRepo: ProfilesRepo
+) : IntegrationTest()
+----
+
+Обратите внимание, что у меня тут в двух соседних классах есть два поля `profilesRepo`, в которые Spring инжектит один и тот же объект.
+Причём одно из них приватное и вообще нигде не используется.
+
+В Spring Boot 4 `org.springframework.boot.test.mock.mockito.SpyBean` удалили.
+И при переезде на https://docs.spring.io/spring-framework/reference/testing/annotations/integration-spring/annotation-mockitobean.html[`@MockitoSpyBean`] из самого Spring Framework я заодно выкинул весь `UnderLoadTestConfig` вместе с `@ContextConfiguration`.
+
+[source,kotlin]
+----
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+
+class PatchSettingsUnderLoadTests : IntegrationTest() {
+
+    @MockitoSpyBean
+    private lateinit var profilesRepo: ProfilesRepo
+
+}
+----
+
+Т.е. повесил аннотацию непосредственно на поле тестового класса, через которое я и работаю со шпионом.
+Само собой, бин `ProfilesRepo` к этому моменту в контексте уже должен быть.
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/24/05/trainer-advisor-testing-test-setup-test-doubles.adoc#_сетап_тестовых_дублей_для_тестирования_обработки_ошибок_инфраструктуры[Как имитировать сбои инфраструктуры в тестах]
+====
+
+== Если есть WireMock ...
+
+[#wiremock]
+=== ... и вы используете wiremock-jetty12
+
+В Trainer Advisor после того, как я починил компиляцию тестов, у меня отвалился запуск WireMock-а.
+
+[source,kotlin]
+----
+val server = WireMockServer(options().dynamicPort())
+server.start()
+----
+
+Причём до `server.start()` дело даже не дошло, всё отвалилось ещё в конструкторе `WireMockServer`.
+
+[source,text]
+----
+java.lang.NoSuchMethodError:
+'org.eclipse.jetty.util.component.Environment
+ org.eclipse.jetty.util.component.Environment.ensure(java.lang.String)'
+    at org.eclipse.jetty.ee10.servlet.ServletContextHandler.<clinit>(...)
+    at com.github.tomakehurst.wiremock.jetty12.Jetty12HttpServer.addAdminContext(...)
+----
+
+При получении `NoSuchMethodError` я обычно первым делом смотрю, из какого jar-ника загрузился класс, у которого не нашлось метода, и из какого - класс, который этот метод пытается вызвать.
+В данном случае это `Environment` и `ServletContextHandler` соответственно.
+
+В Gradle посмотреть, какие версии соответствующих jar-ников в итоге попали в classpath тестов и откуда они там взялись, можно с помощью `dependencyInsight`.
+Если у вас многомодульный проект, не забудьте указать нужный модуль.
+
+[source,bash]
+----
+./gradlew dependencyInsight --configuration testRuntimeClasspath --dependency jetty-util
+./gradlew dependencyInsight --configuration testRuntimeClasspath --dependency jetty-ee10-servlet
+----
+
+Из двух довольно развесистых деревьев, которые я получил в Trainer Advisor с `wiremock-jetty12:3.13.1` и Spring Boot 4.0.3, нас интересуют две строчки.
+
+[source,text]
+----
+org.eclipse.jetty:jetty-util:12.0.16 -> 12.1.6
+org.eclipse.jetty.ee10:jetty-ee10-servlet:12.0.16
+----
+
+Т.е. Spring Boot обновил мне `jetty-util` с 12.0.16 до 12.1.6, а `jetty-ee10-servlet` так и остался версии 12.0.16.
+И `ServletContextHandler` из одной версии Jetty пытается вызвать `Environment.ensure` из другой версии Jetty.
+
+В процессе миграции я не нашёл ничего лучше, чем прибить гвоздями версии обоих комплектов артефактов Jetty.
+
+[source,kotlin]
+----
+testImplementation(enforcedPlatform("org.eclipse.jetty:jetty-bom:12.1.0"))
+testImplementation(enforcedPlatform("org.eclipse.jetty.ee10:jetty-ee10-bom:12.1.0"))
+----
+
+Причём, т.к. я использую WireMock ещё и в `testFixtures`, написать мне это пришлось два раза.
+
+А сейчас, в процессе написания поста, попробовал воспроизвести проблему в отдельном проекте.
+И выяснил, что в данном случае достаточно подтянуть версию EE10 до той, которую Spring Boot выбрал для остального Jetty.
+
+[source,kotlin]
+----
+testImplementation(platform("org.eclipse.jetty.ee10:jetty-ee10-bom:12.1.6"))
+----
+
+С обоими вариантами мне удалось запустить WireMock и получить от него ответ на HTTP-запрос.
+
+Но так как у вас, скорее всего, будет уже совсем другой зоопарк версий, копипастить отсюда я бы рекомендовал две команды `dependencyInsight`:)
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/24/04/trainer-advisor-testing-test-suite-setup.adoc#_запуск_wiremock[Как запустить WireMock в тестах]
+* xref:/posts/25/09/ta-google-integration.adoc#_mockservers[Зачем в одном тесте интеграции с Google несколько экземпляров WireMock]
+====
+
+== Если есть REST Assured ...
+
+[#rest-assured]
+=== ... и вы используете версию 5
+
+Итак, БД запустили, заглушки внешних сервисов запустили, само приложение запустили.
+Пытаемся из теста отправить в это приложение HTTP-запрос и получаем `NullPointerException` где-то в кишках Groovy.
+
+[source,text]
+----
+java.lang.NullPointerException:
+Cannot invoke "Object.hashCode()" because "key" is null
+    at java.util.concurrent.ConcurrentHashMap.get(...)
+    at groovy.lang.MetaClassImpl.getMetaProperty(...)
+    ...
+    at io.restassured.internal.RequestSpecificationImpl.applyProxySettings(...)
+----
+
+Притом что тест я пишу на Kotlin-е и никакой прокси для отправки запросов на `localhost` не конфигурировал.
+
+А вот REST Assured, с помощью которого я отправляю запросы, в значительной степени написан на Groovy.
+
+Для чистоты эксперимента я попробовал двумя версиями REST Assured сходить на один и тот же эндпоинт, возвращающий 204.
+Spring Boot в обоих случаях был версии 4.0.3.
+
+[cols="1,1,1",options="header"]
+|===
+|REST Assured |Groovy |Результат
+|5.5.6 |5.0.4 |NPE
+|6.0.0 |5.0.4 |204
+|===
+
+В общем, если у вас похожий стектрейс, то прежде чем разбираться, откуда в `ConcurrentHashMap` прилетел нулловый ключ, попробуйте обновить REST Assured до https://rest-assured.io/release-notes/6-0/[шестой версии, в которой он сам переехал на Groovy 5].
+
+== Если есть Spring REST Docs ...
+
+[#rest-docs]
+=== ... и вы сами указали версию spring-restdocs-webtestclient
+
+В другом проекте я для отправки запросов использую `WebTestClient` и по ходу прогона тестов из этих запросов и ответов на них генерирую документацию к API.
+
+И вот тут-то мне удалось и отправить запрос, и получить от приложения ожидаемый ответ.
+А тест всё равно упал.
+На попытке задокументировать этот запрос:)
+
+[source,text]
+----
+java.lang.IncompatibleClassChangeError:
+Class org.springframework.http.ReadOnlyHttpHeaders
+does not implement the requested interface java.util.Map
+    at org.springframework.http.HttpHeaders.putAll(...)
+    at org.springframework.restdocs.webtestclient.WebTestClientRequestConverter
+        .extractRequestHeaders(...)
+----
+
+Дело в том, что в Spring Framework 6 `HttpHeaders` реализовывал `MultiValueMap<String, String>`, который в свою очередь наследовал `Map<String, List<String>>`.
+И Spring REST Docs 3.0.3, скомпилированный с шестой версией Spring Framework, совершенно законно пытался использовать `ReadOnlyHttpHeaders` в качестве мапы.
+А в Spring Framework 7 `HttpHeaders` этот интерфейс больше не реализует.
+
+Лечится обновлением Spring REST Docs с 3.0.3 до 4.0.0.
+Что я сначала и сделал.
+А потом вспомнил про существование Spring Boot Dependency Management-а и вообще выкинул версию.
+
+[source,kotlin]
+----
+testImplementation("org.springframework.restdocs:spring-restdocs-webtestclient")
+----
+
+Т.е. в начале этого поста я разбирался, почему у зависимости *нет* версии, а тут - с какого перепугу я эту версию вообще указывал.
+
+== Если есть json-schema-validator ...
+
+[#json-schema]
+=== ... и вы решили избавиться от Jackson 2 в том числе и в тестах
+
+Ну и закончу я эту серию постов тем же, с чего начал, - миграцией на Jackson 3.
+
+Для начала пару слов о том, зачем мне вообще понадобился валидатор JSON Schema в тестах.
+
+В xref:/posts/24/06/http-api-and-design.adoc[Проекте Мариотт] при успешном бронировании номера мы отдаём гостю идентификатор брони.
+
+[source,json]
+----
+{"reservationId": 42}
+----
+
+Допустим, я в процессе очередного рефакторинга поломал обратную совместимость API и начал возвращать идентификатор брони в виде строки.
+
+[source,json]
+----
+{"reservationId": "42"}
+----
+
+И допустим, что в тестах я десериализую ответ в объект того же класса, который использую на бэке.
+
+[source,kotlin]
+----
+data class ReservationSuccess(
+    val reservationId: Int
+)
+----
+
+Так вот, с подключённым `jackson-module-kotlin` и дефолтными настройками Jackson я в обоих случаях получу `ReservationSuccess(reservationId=42)`.
+И сколько бы я после этого ни проверял, что `reservationId` равен 42, я так и не обнаружу, что сломал обратную совместимость API.
+
+В том числе и поэтому я в клиентах API для тестов *до* десериализации проверяю полученную от бэка строку на соответствие JSON Schema.
+
+[source,json]
+----
+{
+  "type": "object",
+  "properties": {
+    "reservationId": {
+      "type": "integer"
+    }
+  },
+  "required": ["reservationId"],
+  "additionalProperties": false
+}
+----
+
+Кстати, в приведённой выше схеме я немножко схитрил.
+В Проекте Мариотт на момент миграции у меня в качестве типа `reservationId` был указан `number`.
+От лишних кавычек такая схема меня бы спасла.
+А вот следующий ответ её бы вполне устроил.
+
+[source,json]
+----
+{"reservationId": 42.9}
+----
+
+Потому что `42.9` - это вполне себе `number`.
+А Jackson при десериализации в `Int` отбросит дробную часть, и я в третий раз получу `ReservationSuccess(reservationId=42)`:)
+
+С `integer` тест свалится на этапе валидации и в случае со строкой, и в случае с дробным числом.
+
+Теперь, собственно, про миграцию.
+С `io.rest-assured:json-schema-validator:5.4.0`, который я использовал до миграции, вся проверка занимала одну строчку.
+
+[source,kotlin]
+----
+assertThat(responseBody, matchesJsonSchemaInClasspath(schemaPath))
+----
+
+Но в Проекте Мариотт я решил избавиться от Jackson 2 в classpath-е компиляции в том числе и в тестах.
+И заодно переехал на https://github.com/networknt/json-schema-validator[`com.networknt:json-schema-validator:3.0.0`].
+
+С ним одной строчкой отделаться не удалось, поэтому всю гимнастику с загрузкой схемы, валидацией и формированием сообщения об ошибке я инкапсулировал в одной функции.
+
+[source,kotlin]
+----
+import com.networknt.schema.*
+import io.kotest.assertions.fail
+
+private val schemaRegistry =
+    SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
+
+fun assertJsonMatchesSchema(bodyStr: String, schemaPath: String) {
+    val schema = schemaRegistry.getSchema(SchemaLocation.of("classpath:$schemaPath"))
+    val errors = schema.validate(bodyStr, InputFormat.JSON)
+
+    if (errors.isNotEmpty()) {
+        fail(errors.joinToString("\n") { it.message })
+    }
+}
+----
+
+И теперь в методе тестового клиента, бронирующем номер, обработка ответа выглядит следующим образом.
+
+[source,kotlin]
+----
+assertJsonMatchesSchema(responseBody, schemaPath)
+return objectMapper.readValue(responseBody, ReservationSuccess::class.java)
+----
+
+Обратите внимание, что и в валидатор, и в `readValue` я передаю одну и ту же строку, которую получил от приложения.
+Если я сначала десериализую ответ, а потом для валидации сериализую полученную ДТОшку, то во всех трёх случаях буду валидировать `{"reservationId":42}`.
+Т.е. к моменту проверки я сам же и починю сломанный мной ответ:)
+
+[NOTE]
+====
+*См. также по теме*
+
+* https://ergowiki.azhidkov.pro/docs/patterns/testing/for-response-api-methods/[Как проверить ответ API по JSON Schema до десериализации]
+* xref:/posts/26/04/migrating-to-sb-4-p1.adoc#_бонус_полное_удаление_jackson_2_из_classpath_а_компилияции_в_gradle[Как убрать Jackson 2 из classpath-а компиляции в Gradle]
+====
+
+== Заключение
+
+Когда я садился писать xref:/posts/26/04/migrating-to-sb-4-p1.adoc[первый пост], я собирался написать *один* пост про миграцию на Spring Boot 4.
+Хорошо, что я не собирался писать книгу:)
+
+Если бы мне сейчас предстояло мигрировать на Spring Boot 4 ещё один проект, я бы для начала попробовал с помощью тестов на Spring Boot 3 получить ответы хотя бы на следующие вопросы.
+
+* Что получит клиент, если в запросе xref:/posts/26/04/migrating-to-sb-4-p1.adoc#_и_есть_примитивные_типы_в_классах_для_десериализации[не передать поле типа `int`]?
+* Сколько раз в теле ответа встречается xref:/posts/26/07/migrating-to-sb-4-p2.adoc#delegation[поле `id`]?
+* Что, помимо статуса 413, получит клиент, если xref:/posts/26/08/migrating-to-sb-4-p3.adoc#multipart[отправит слишком большой файл]?
+* Сколько раз приложение xref:/posts/26/08/migrating-to-sb-4-p3.adoc#retry[сходит во внешний сервис], если тот отвалится?
+* Что запишется в БД в поля xref:/posts/26/10/migrating-to-sb-4-p4.adoc#jdbc-audit[с датами создания и последнего изменения] при вставке и при апдейте?
+* Что получит клиент при попытке xref:/posts/26/10/migrating-to-sb-4-p4.adoc#duplicate-key[зарегистрироваться с уже занятым логином]?
+
+Причём мне совершенно не важно, совпадают ли ваши ответы на эти вопросы с моими.
+Если у вас, например, клиент при загрузке слишком большого файла рассчитывает получить HTML-ку с описанием ошибки, то вам нужен тест, прямо противоположный моему:)
+
+Мне интересно, совпадают ли ответы на эти вопросы для *вашего* приложения на Spring Boot 4 с ответами для *вашего же* приложения на Spring Boot 3.
+
+В общем, мой основной совет по миграции на Spring Boot 4 - писать тесты ещё на Spring Boot 3.
+
+Ну и если вам интересно, как у меня пройдёт миграция на Spring Boot — подписывайтесь на https://t.me/ergonomic_code[канал "Эргономичный код"] — я об этом приключении обязательно напишу.

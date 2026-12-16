@@ -1,18 +1,25 @@
 ---
 title: "Мигрируем на Spring Boot 4. Что может пойти не так"
+linkTitle: "Spring Boot 4. Автоконфигурации и Jackson"
+description: "Почему перестали запускаться миграции БД, куда переехали автоконфигурации и как перевести ObjectMapper, сериализаторы и HTTP-клиенты на Jackson 3."
 date: 2026-05-08T12:00:00+07:00
 draft: false
+sb4_part: 1
+sb4_topic: Автоконфигурации и Jackson
 tags:
 - spring-boot
 - java
 - kotlin
 - jackson
 - spring-data-jdbc
+stylesheets:
+- css/code-comparison.css
 ---
 :source-highlighter: rouge
 :rouge-theme: github
 :icons: font
 :sectlinks:
+:relfilesuffix: /
 :toc:
 :toclevels: 4
 :toc-title: Содержание
@@ -23,7 +30,7 @@ tags:
 
 В процессе этой миграции я собрал и решил порядка 50 проблем — существенно больше, чем я рассчитывал, исходя из опыта миграции на Spring Boot 3.
 
-И так как описать все проблемы, с которыми я столкнулся, займёт у меня несуразный календарный код, я решил ограничиться только проблемами в технологиях, которые в Spring-проектах используются повсеместно — автоконфигурации и Jackson.
+В этом посте я ограничусь двумя технологиями, которые в Spring-проектах используются повсеместно - автоконфигурациями и Jackson-ом.
 
 Я постарался структурировать текст так, чтобы полный набор заголовков разделов описывал условия — «что может пойти не так, если у вас есть Spring Boot и нет стартеров».
 А внутри каждого раздела я постарался привести:
@@ -39,10 +46,10 @@ tags:
 
 [NOTE]
 ====
-Смотрите также:
+*См. также по теме*
 
-* https://spring.io/blog/2025/10/28/modularizing-spring-boot#how-to-migrate-to-spring-boot-4[Официальный гайд по миграции на Spring Boot 4 от Spring];
-* https://www.danvega.dev/blog/spring-boot-4-modularization[Гайд по исправлению проблем от Dan Vega — Spring developer advocate];
+* https://spring.io/blog/2025/10/28/modularizing-spring-boot#how-to-migrate-to-spring-boot-4[Официальный гайд по миграции на Spring Boot 4 от Spring]
+* https://www.danvega.dev/blog/spring-boot-4-modularization[Гайд по исправлению проблем от Dan Vega — Spring developer advocate]
 ====
 
 Если у вас в проекте есть подключение зависимостей Flyway или Liquibase:
@@ -66,6 +73,16 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
 }
 ----
+
+Кстати, если вы, как и я, стартуете тесты на БД, в которой уже есть бо́льшая часть схемы, то для проверки того, что миграции вообще запускаются, хотя бы раз запустите приложение на пустой БД.
+А то может оказаться, что вы узнаете об этом на следующем релизе, когда у вас появится первая с момента миграции на Spring Boot 4 миграция БД:)
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/24/07/project-r-test-setup.adoc#_сокращённые_миграции[Как ускорить запуск тестов с помощью сокращённых миграций БД]
+====
 
 Помимо Flyway и Liquibase также проблемы могут быть с:
 
@@ -135,6 +152,15 @@ class MyApp
 
 В этом случае компилятор вам не поможет, и у вас просто втихую начнёт запускаться соответствующий модуль с последствиями, которые могут оказаться сложно диагностируемыми.
 Поэтому перед завершением миграции, лучше явно поискать по проекту подстроку "org.springframework.boot.autoconfigure".
+
+А если вы, наоборот, руками конфигурируете несколько комплектов репозиториев Spring Data JDBC, то одной заменой импорта, скорее всего, отделаться не получится.
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/26/10/migrating-to-sb-4-p4.adoc#jdbc-callbacks[Как настроить несколько наборов репозиториев в Spring Data JDBC 4]
+====
 
 === ... и есть упоминания WebServerApplicationContext
 
@@ -221,11 +247,22 @@ import org.springframework.boot.web.server.servlet.ServletWebServerFactory
 // ...
 ----
 
+А если вы, как и я, конфигурируете ещё и сам Tomcat, то имейте в виду, что его фабрика переехала в совершенно другой пакет.
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/26/08/migrating-to-sb-4-p3.adoc#tomcat[Куда переехал ConfigurableTomcatWebServerFactory в Spring Boot 4]
+====
+
 == Если есть Jackson
 
 [NOTE]
 ====
-https://spring.io/blog/2025/10/07/introducing-jackson-3-support-in-spring[Смотрите также официальный гайд по миграции на Jackson 3 от Spring].
+*См. также по теме*
+
+* https://spring.io/blog/2025/10/07/introducing-jackson-3-support-in-spring[Официальный гайд по миграции на Jackson 3 от Spring]
 ====
 
 Spring Boot 4 мигрировал на Jackson 3.
@@ -283,7 +320,7 @@ class MyMapper {
 data class MyDto(
     val field: Int?
 )
-мезазойского
+
 class MyMapper {
 
     fun toDomain(dto: MyDto): MyDomain {
@@ -295,6 +332,13 @@ class MyMapper {
 
 * в DTO поле пометил как nullable — `val field: Int?` (для Java — использовать тип-обёртку `Integer` вместо `int`);
 * проставил дефолтные 0/false при маппинге в доменную модель.
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/24/06/http-api-and-design.adoc[Влияние дизайна HTTP API на дизайн модели]
+====
 
 === ... и есть использование классов и интерфейсов Jackson (помимо аннотаций)
 
@@ -322,10 +366,9 @@ fun enable(vararg p0: MapperFeature!): ObjectMapper!' is deprecated. Deprecated 
 Вот список изменений в конфигурировании маппера, которые потребовались мне:
 
 ++++
-<link rel="stylesheet" href="/css/code-comparison.css">
 {{< migration-map "Jackson 2" "Jackson 3" >}}
 objectMapper.registerModule(module) | builder.addModule(module)
-mapper.configure(DeserializationFeature.xxx, false) | builder.disable(DateTimeFeature.xxx)
+mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false) | builder.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
 mapper.enable(MapperFeature.xxx); | builder.enable(MapperFeature.xxx)
 SerializationFeature.WRITE_DATES_AS_TIMESTAMPS | DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS
 SerializationFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS | DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS
@@ -387,6 +430,14 @@ public class JsonMapperJackson3Example {
 [NOTE]
 ====
 Напомню, это не исчерпывающий список изменений в API Jackson, а только те изменения в API, об которые я споткнулся в своих проектах.
+====
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/26/07/migrating-to-sb-4-p2.adoc#delegation[Почему при делегировании в Kotlin Jackson дважды записывает одно поле]
+* https://ergowiki.azhidkov.pro/docs/patterns/sdj/base-jackson-converter/[Как преобразовать jsonb в объекты и обратно в Spring Data JDBC]
 ====
 
 === ... и есть модуль jackson-datatype-jsr310
@@ -509,6 +560,16 @@ class RabbitMqConfig {
 
 }
 ----
+
+Проверять я бы рекомендовал то, что реально уехало в очередь.
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/24/04/trainer-advisor-testing-test-suite-setup.adoc#_запуск_rabbitmq_для_тестов[Как запустить RabbitMQ в тестах]
+* xref:/posts/24/05/trainer-advisor-testing-test-setup-test-doubles.adoc#_сетап_тестового_дубля_для_тестирования_отправки_сообщений_в_rabbitmq[Как подписаться на сообщения тестируемого приложения]
+====
 
 === ... и есть работа с JsonNode
 
@@ -919,6 +980,17 @@ fun createExchangeStrategiesWithCustomMapper(jsonMapper: JsonMapper): ExchangeSt
 }
 ----
 
+И если вам удалось настроить один и тот же маппер и в приложении, и в тестовом клиенте, то поздравляю, теперь они могут совершенно одинаково неправильно понимать ваш HTTP-контракт:)
+Поэтому я ещё и проверяю ответ на соответствие JSON Schema до десериализации.
+
+[NOTE]
+====
+*См. также по теме*
+
+* https://ergowiki.azhidkov.pro/docs/patterns/testing/for-response-api-methods/[Как проверить ответ API по JSON Schema до десериализации]
+* xref:/posts/26/12/migrating-to-sb-4-p5.adoc#json-schema[Как перейти на Jackson 3 в тестах с json-schema-validator]
+====
+
 === ... и есть net.logstash.logback:logstash-logback-encoder:8.1 с кастомными декораторами
 
 Если у вас в проекте есть Jackson и подключен Logstash Encoder от Logback-а с кастомным декоратором:
@@ -969,14 +1041,15 @@ class LoggingDateDecorator : MapperBuilderDecorator<JsonMapper, JsonMapper.Build
 
 Также надо не забыть в `logback.xml` заменить старый `<jsonFactoryDecorator class="..."/>` на `<decorator class="..."/>`.
 
-=== Бонус: полное удаление Jackson 2 из classpath-а компилияции в Gradle
+[#_бонус_полное_удаление_jackson_2_из_classpath_а_компилияции_в_gradle]
+=== Бонус: полное удаление Jackson 2 из classpath-а компиляции в Gradle
 
 С миграцией на Jackson 3 есть отдельная проблема, заключающаяся в том, что многие библиотеки (на момент написания статьи как минимум minio и wiremock) ещё не перешли на Jackson 3.
 Поэтому в **рантайме** Jackson 2 должен быть.
-Однако если его оставить в classpath-е компиляции, то будут постоянные затыки с тем, что на автомате импортировали `com.fasterxml.jackson.databind.JsonMapper` вместо `tools.jackson.databind.JsonMapper`.
+Однако если его оставить в classpath-е компиляции, то будут постоянные затыки с тем, что на автомате импортировали `com.fasterxml.jackson.databind.json.JsonMapper` вместо `tools.jackson.databind.json.JsonMapper`.
 И словили проблему компиляции, что нельзя передать `JsonMapper` в `JsonMapper`:
 
-[source,kotlin,linenumbers,highlight=1;16]
+[source,kotlin,highlight=1;16]
 ----
 import com.fasterxml.jackson.databind.json.JsonMapper
 
@@ -1029,6 +1102,8 @@ configurations.matching { it.name == "compileClasspath" }.all {
 Надо ли мигрировать — вопрос открытый.
 Между Spring Boot 3 и Spring Boot 4 разница с точки зрения скорости и удобства разработки не так уж и велика.
 Но если сейчас не мигрировать, то для миграции на Spring Boot 5 потребуются уже двойные усилия, на Spring Boot 6 — тройные.
-И потом нагнать этот паравоз и мигировать на Spring Boot X, который уже даст заметную разницу с точки зрения скорости и удбоства разрботки, будет практически невозможно.
+И потом нагнать этот паровоз и мигрировать на Spring Boot X, который уже даст заметную разницу с точки зрения скорости и удобства разработки, будет практически невозможно.
 
 Поэтому мой совет напоследок — позаботьтесь сегодня о себе через 5-10 лет — дайте себе возможность разрабатывать на современном стеке, а не стеке мезозойского периода:)
+
+А если вы уже последовали моему совету и теперь компилятор требует, чтобы `T` был подтипом `Any`, - вам xref:/posts/26/07/migrating-to-sb-4-p2.adoc#generic-bounds[в следующий пост, про Kotlin].

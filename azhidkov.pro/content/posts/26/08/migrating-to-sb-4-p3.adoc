@@ -1,0 +1,434 @@
+---
+title: "Мигрируем на Spring Boot 4. Что может пойти не так в веб-приложении"
+linkTitle: "Spring Boot 4. Веб и ретраи"
+description: "Как я при миграции на Spring Boot 4 обнаружил связь между авторизацией в Google и загрузкой файлов. И как, починив компиляцию, поменял смысл таймаута и количество ретраев."
+date: 2026-08-20T12:00:00+07:00
+draft: false
+sb4_part: 3
+sb4_topic: Веб и ретраи
+tags:
+- spring-boot
+- spring-security
+- kotlin
+- trainer-advisor
+stylesheets:
+- css/code-comparison.css
+---
+:source-highlighter: rouge
+:rouge-theme: github
+:icons: font
+:sectlinks:
+:relfilesuffix: /
+:toc:
+:toclevels: 3
+:toc-title: Содержание
+
+Я, когда прикручивал к xref:/posts/23/11/trainer-advisor.adoc[Trainer Advisor] интеграцию с Google Calendar, даже не подозревал, что она каким-то боком может повлиять на загрузку файлов в карточку клиента.
+
+А в процессе миграции на Spring Boot 4 у меня упал вот этот тест.
+
+[source,kotlin]
+----
+fun `Uploading of file of 10 MB + 1 byte should fail with 413 status code`()
+----
+
+Причём, судя по логам, на попытку загрузить файл размером 10 МБ и 1 байт приложение, как ему и положено, ответило 413-й ошибкой.
+
+В общем, в продолжение постов про xref:/posts/26/04/migrating-to-sb-4-p1.adoc[автоконфигурации и Jackson] и xref:/posts/26/07/migrating-to-sb-4-p2.adoc[Kotlin] расскажу, при чём тут гугл и что ещё у меня поломалось при приёме и отправке HTTP-запросов.
+
+== Если есть Spring Security ...
+
+[#multipart]
+=== ... и есть OAuth2 Client и загрузка файлов
+
+В Trainer Advisor у меня есть ограничение на размер прикрепляемого к карточке клиента файла - 10 МБ.
+И вот как выглядит целиком тест, проверяющий, что это ограничение работает.
+
+[source,kotlin]
+----
+@Test
+fun `Uploading of file of 10 MB + 1 byte should fail with 413 status code`() {
+    // Given
+    val client = backgrounds.clients.createClients(1).single()
+    val therapist = TherapistClient.loginAsTheTherapist()
+    val file = FilesObjectMother.randomFile(size = 1024 * 1024 * 10 + 1)
+
+    // When
+    val document = therapist.clientFiles.upload(
+        client.id,
+        file,
+        expectedStatus = HttpStatus.PAYLOAD_TOO_LARGE
+    )
+
+    // Then
+    document shouldBe null
+}
+----
+
+В общем, тут я сам себе немножко наврал в названии теста:)
+Статус ответа я проверяю внутри `upload`.
+А в самом тест-кейсе проверяю ещё и то, что тело ответа пустое.
+И вот на этой-то проверке тест и упал.
+
+[source,text]
+----
+java.lang.AssertionError: Expected null but actual was
+[(this ArrayList), [(this ArrayList), [(this ArrayList),
+[<meta charset="utf-8">], ...
+----
+
+Судя по `<meta charset="utf-8">`, в ответ мне приехала какая-то HTML-ка.
+Как выяснилось, моя же собственная страница для отображения непредвиденных ошибок.
+
+Полез в логи разбираться, с какого перепугу превышение максимально допустимого размера файла стало непредвиденной ошибкой.
+И в стектрейсе томкатовского `SizeLimitExceededException` обнаружил вот такую строчку.
+
+[source,text]
+----
+at org.springframework.security.oauth2.client.web
+    .OAuth2AuthorizationCodeGrantFilter.matchesAuthorizationResponse(...)
+----
+
+Вот уж где я меньше всего рассчитывал огрести проблем с авторизацией в Google, так это при загрузке файлов.
+
+Дело в том, что `OAuth2AuthorizationCodeGrantFilter` лезет в параметры запроса, чтобы понять, не прилетел ли ему ответ от сервера авторизации.
+А чтобы отдать фильтру параметры `multipart/form-data` запроса, Tomcat-у надо этот запрос распарсить.
+В процессе парсинга он обнаруживает, что размер файла превышает максимально допустимый, и кидает исключение.
+
+И всё бы хорошо, но происходит это дело в цепочке фильтров Spring Security.
+Т.е. до `DispatcherServlet` запрос вообще не доезжает.
+
+Я обычно стараюсь обрабатывать ошибки на входе в приложение.
+И в данном случае мне пришлось этот вход перенести ещё чуть-чуть повыше - повесить перед Spring Security свой фильтр (код немножко упростил).
+
+[source,kotlin]
+----
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
+class MultipartSizeLimitExceptionFilter : OncePerRequestFilter() {
+
+    override fun doFilterInternal(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        filterChain: FilterChain
+    ) {
+        try {
+            filterChain.doFilter(request, response)
+        } catch (ex: Exception) {
+            if (response.isCommitted || !isSizeLimitExceeded(ex)) {
+                throw ex
+            }
+
+            response.resetBuffer()
+            response.status = HttpStatus.CONTENT_TOO_LARGE.value()
+        }
+    }
+
+    private fun isSizeLimitExceeded(ex: Throwable): Boolean =
+        generateSequence(ex) { it.cause }.any {
+            it is MaxUploadSizeExceededException || it is SizeLimitExceededException
+        }
+
+}
+----
+
+`MaxUploadSizeExceededException` тут спринговый, `SizeLimitExceededException` - `org.apache.tomcat.util.http.fileupload.impl.SizeLimitExceededException`.
+
+Решение мне, честно говоря, не особо нравится.
+Для того, чтобы обработать один тип ошибки на одном эндпоинте, я теперь ловлю все исключения на всех эндпоинтах.
+
+Поэтому прежде чем копипастить к себе этот код, я бы отправил в своё приложение здоровенный файл и посмотрел, устраивает ли меня ответ.
+Причём сделать это на живом Tomcat-е и с тем же `Accept`, с которым в приложение ходит ваш клиент.
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/25/09/ta-google-integration.adoc#_как_добыть_oauth2authorizedclient_без_того_чтобы_перетереть_authorization_в_securitycontext[Как получить OAuth2AuthorizedClient для Google и сохранить авторизацию пользователя]
+* https://ergowiki.azhidkov.pro/docs/patterns/operations-impl/error-handling/#_восстановимые_и_невосстановимые_ошибки[Какие ошибки обрабатывать на входе в приложение]
+====
+
+Ну и раз уж речь зашла про OAuth2 и Tomcat, упомяну тут ещё пару классов, которые попали под xref:/posts/26/04/migrating-to-sb-4-p1.adoc#_и_есть_явный_импорт_или_отключение_автоконфигураций[переезд автоконфигураций].
+Первый я использовал для конфигурирования OAuth2-клиента, а из второго в тестах доставал порт приложения.
+Общий для всех пакетов `org.springframework.boot.` в табличке я опустил.
+
+++++
+{{< migration-map "Boot 3" "Boot 4" >}}
+autoconfigure.security.oauth2.client.OAuth2ClientProperties | security.oauth2.client.autoconfigure.OAuth2ClientProperties
+autoconfigure.web.ServerProperties | web.server.autoconfigure.ServerProperties
+{{< /migration-map >}}
+++++
+
+Обратите внимание, что с точки зрения Kotlin-а у `ServerProperties.port` тип теперь `Int?`.
+Ну и если вы для тестов выставляете `server.port=0`, то из `ServerProperties` вы этот самый 0 и получите.
+А на каком порту у вас в итоге стартанул Tomcat - это уже другой вопрос.
+
+[#dao-authentication-provider]
+=== ... и вы сами создаёте DaoAuthenticationProvider
+
+В том же Trainer Advisor я для ускорения тестов подменяю `PasswordEncoder`.
+Для этого у меня в тестовой конфигурации был объявлен бин `DaoAuthenticationProvider`, создававшийся примерно так.
+
+[source,kotlin]
+----
+val provider = DaoAuthenticationProvider(fastPasswordEncoder())
+provider.setUserDetailsService(userDetailsService)
+----
+
+В Spring Security 7 из https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/dao-authentication-provider.html[`DaoAuthenticationProvider`] убрали и конструктор, принимающий `PasswordEncoder`, и метод `setUserDetailsService`.
+Зато оставили конструктор, принимающий `UserDetailsService`, и метод `setPasswordEncoder`.
+
+Соответственно, для починки компиляции достаточно поменять местами энкодер и сервис.
+
+[source,kotlin]
+----
+val provider = DaoAuthenticationProvider(userDetailsService)
+provider.setPasswordEncoder(fastPasswordEncoder())
+----
+
+Что я, собственно, и сделал.
+
+А на следующий день до меня дошло, что мне для подмены `PasswordEncoder` в общем-то достаточно подменить `PasswordEncoder`:)
+И я выкинул из тестовой конфигурации бин `DaoAuthenticationProvider`, оставив только бин с тестовым энкодером.
+
+== Если есть Tomcat ...
+
+[#tomcat]
+=== ... и вы настраиваете access log из кода
+
+В одном из проектов я для логгирования HTTP-запросов использую Logback Access, который прикручиваю к Tomcat-у с помощью `WebServerFactoryCustomizer`.
+
+[source,kotlin]
+----
+import org.springframework.boot.web.embedded.tomcat.ConfigurableTomcatWebServerFactory
+import org.springframework.boot.web.server.WebServerFactoryCustomizer
+
+@Configuration
+class AccessLogConfig : WebServerFactoryCustomizer<ConfigurableTomcatWebServerFactory> {
+
+    override fun customize(factory: ConfigurableTomcatWebServerFactory) {
+        val valve = LogbackValve().apply { filename = "logback-access.xml" }
+        factory.addEngineValves(valve)
+    }
+
+}
+----
+
+После миграции этот код перестанет компилироваться из-за того, что `ConfigurableTomcatWebServerFactory`, так же как и xref:/posts/26/04/migrating-to-sb-4-p1.adoc#_и_есть_упоминания_servletwebserverfactory[`ServletWebServerFactory`], переехал в другой пакет.
+И если вы столкнулись с этой проблемой, то я бы вам рекомендовал починить первый импорт и на этом успокоиться.
+
+[source,kotlin]
+----
+import org.springframework.boot.tomcat.ConfigurableTomcatWebServerFactory
+----
+
+Я же зачем-то решил "отвязаться" от Tomcat-а.
+Написал кастомайзер для всех `WebServerFactory`, в котором с помощью рефлексии ищу метод `addEngineValves` и, если нахожу, вызываю его.
+
+В результате я по-прежнему завязан на конкретный метод конкретной реализации `WebServerFactory`.
+Но теперь, если в следующей версии Spring Boot его переименуют, я узнаю об этом, когда полезу в access-логи разбираться с какой-нибудь проблемой в проде.
+
+Отвязался, блин.
+
+== Если есть Apache HttpClient 5 ...
+
+[#timeouts]
+=== ... и вы конфигурируете таймауты через Spring
+
+А вот тут я в процессе починки компиляции умудрился сломать конфигурацию HTTP-клиента.
+
+Допустим, я хочу дать `RestTemplate` две секунды на установку соединения и десять на чтение ответа.
+На Spring Boot 3 при использовании в качестве транспорта Apache HttpClient 5 это можно было сделать следующим образом.
+
+[source,kotlin]
+----
+val requestFactory = HttpComponentsClientHttpRequestFactory(httpClient).apply {
+    setConnectTimeout(Duration.ofSeconds(2))
+    setReadTimeout(Duration.ofSeconds(10))
+}
+----
+
+В Spring Framework 7 из `HttpComponentsClientHttpRequestFactory` убрали метод `setConnectTimeout`.
+Но зато там обнаружился метод `setConnectionRequestTimeout`, принимающий всё тот же `Duration`.
+В общем, вот мой фикс (поменял имя переменной).
+
+[source,diff]
+----
+- setConnectTimeout(props.connectTimeout)
++ setConnectionRequestTimeout(props.connectTimeout)
+----
+
+Казалось бы, ну переименовали метод, бывает.
+
+Но если открыть https://docs.spring.io/spring-framework/docs/6.2.x/javadoc-api/org/springframework/http/client/HttpComponentsClientHttpRequestFactory.html[JavaDoc `HttpComponentsClientHttpRequestFactory` из Spring Framework *6*], то можно обнаружить там *оба* этих метода.
+
+Допустим, я разрешил клиенту держать одно соединение с внешним сервисом.
+Отправил запрос, сервис задумался секунд на пять, и в это время я из другого потока пытаюсь сходить в него ещё раз.
+
+Так вот, с моим "фиксом" второй запрос через две секунды отвалится по таймауту.
+Притом что клиент даже не попытается установить соединение с внешним сервисом!
+Эти две секунды он будет ждать, пока в пуле освободится соединение, занятое первым запросом.
+
+А для того, чтобы ограничить время на https://hc.apache.org/httpcomponents-client-5.5.x/current/httpclient5/apidocs/org/apache/hc/client5/http/config/ConnectionConfig.Builder.html[установку соединения], теперь придётся залезть в конфигурацию самого Apache HttpClient.
+
+[source,kotlin]
+----
+val connectionConfig = ConnectionConfig.custom()
+    .setConnectTimeout(Timeout.ofSeconds(2))
+    .build()
+
+val pool = PoolingHttpClientConnectionManagerBuilder.create()
+    .setDefaultConnectionConfig(connectionConfig)
+    .build()
+
+val httpClient = HttpClients.custom()
+    .setConnectionManager(pool)
+    .build()
+
+val requestFactory = HttpComponentsClientHttpRequestFactory(httpClient).apply {
+    setReadTimeout(Duration.ofSeconds(10))
+}
+----
+
+Ну и если вам надо ограничить ещё и время ожидания свободного соединения в пуле, то вот тут-то вам и пригодится `setConnectionRequestTimeout`.
+Само собой, клиент вместе с пулом стоит создать один раз на всё приложение и закрыть при его остановке.
+
+== Если есть Spring Retry ...
+
+[#retry]
+=== ... и вы решили переехать на встроенные в Spring Framework 7 ретраи
+
+Ещё один довольно простой способ поменять поведение приложения в процессе миграции - переехать со Spring Retry на https://docs.spring.io/spring-framework/reference/core/resilience.html[ретраи, которые завезли в Spring Framework 7].
+
+Допустим, мне надо сходить во внешний сервис за отчётом и в случае проблем с сетью повторить запрос ещё пару раз.
+Со Spring Retry у меня получится примерно такой код (в обоих примерах подключен `kotlin("plugin.spring")`, а `getReport` вызывается из другого бина).
+
+[source,kotlin]
+----
+import org.springframework.retry.annotation.Backoff
+import org.springframework.retry.annotation.EnableRetry
+import org.springframework.retry.annotation.Retryable
+
+@Configuration
+@EnableRetry
+class RetryConfig
+
+@Service
+class ReportsClient {
+
+    @Retryable(
+        retryFor = [IOException::class],
+        maxAttempts = 3,
+        backoff = Backoff(delay = 1000)
+    )
+    fun getReport(): String {
+        // ...
+    }
+
+}
+----
+
+А вот так - после замены одной аннотации `@Retryable` на другую аннотацию `@Retryable`.
+
+[source,kotlin]
+----
+import org.springframework.resilience.annotation.EnableResilientMethods
+import org.springframework.resilience.annotation.Retryable
+
+@Configuration
+@EnableResilientMethods
+class RetryConfig
+
+@Service
+class ReportsClient {
+
+    @Retryable(IOException::class, maxRetries = 3, delay = 1000)
+    fun getReport(): String {
+        // ...
+    }
+
+}
+----
+
+И вот я одной аннотацией сконфигурировал три попытки получить отчёт, а другой - четыре:)
+
+Потому что в Spring Retry в `maxAttempts` https://github.com/spring-projects/spring-retry/blob/v2.0.12/src/main/java/org/springframework/retry/annotation/Retryable.java#L131-L133[входит и первая попытка].
+А в Spring Framework 7, как это ни странно, `maxRetries` задаёт количество *повторных* попыток.
+
+Соответственно, если мне по-прежнему нужно три попытки, то в `maxRetries` надо написать двойку.
+
+[source,kotlin]
+----
+@Retryable(IOException::class, maxRetries = 2, delay = 1000)
+----
+
+Кстати, у меня в реальном диффе ни тройки, ни двойки вообще не было.
+
+++++
+{{< migration-map "Spring Retry" "Spring 7" >}}
+maxAttemptsExpression = "\${reports.attempts}" | maxRetriesString = "\${reports.attempts}"
+{{< /migration-map >}}
+++++
+
+Так что если у вас, как и у меня, количество попыток вынесено в конфиг, то не забудьте поправить ещё и конфиг.
+Причём я бы завёл новое свойство `reports.retries` со значением 2.
+А то объяснять потом, почему в `reports.attempts` написано 2, а попыток мы делаем 3, замучаетесь.
+
+Ну и если сервис отчётов лежит, то хоть три раза я в него схожу, хоть четыре, своему клиенту я верну один и тот же статус ошибки.
+Поэтому в тесте я бы засетапил заглушку внешнего сервиса так, чтобы клиент при каждом обращении к ней получал `IOException`.
+И проверил бы, сколько запросов в эту заглушку прилетело.
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/23/06/rest-fronts-and-others.adoc[Чем может закончиться лишний ретрай на примере nginx]
+* xref:/posts/24/05/trainer-advisor-testing-test-setup-test-doubles.adoc#_сетап_тестового_дубля_для_тестирования_кода_зависящего_от_внешнего_web_сервиса[Как настроить заглушку внешнего сервиса в тестах]
+* https://ergowiki.azhidkov.pro/docs/patterns/http-json-api/status-code-choosing/[Как выбрать HTTP-статус для ответа с ошибкой]
+====
+
+== Если есть Bucket4j ...
+
+[#bucket4j]
+=== ... и вы подключаете его через bucket4j-spring-boot-starter
+
+С `bucket4j-spring-boot-starter` у меня вся миграция свелась к правке одной строчки в каталоге версий.
+
+[.code-comparison]
+--
+.Spring Boot 3
+[.comparison-example,caption=""]
+====
+[source,toml]
+----
+bucket4j = "0.12.8"
+----
+====
+
+.Spring Boot 4
+[.comparison-example,caption=""]
+====
+[source,toml]
+----
+bucket4j = "0.14.0"
+----
+====
+--
+
+Обратите внимание, что это версии *стартера*.
+У автора стартера есть https://github.com/MarcGiffing/bucket4j-spring-boot-starter[табличка совместимости со Spring Boot].
+И если вы заодно используете Spring Cloud Gateway, то имейте в виду, что в 0.14.0 его поддержку убрали.
+
+Если вы в тестах отключаете рейтлимитинг с помощью `bucket4j.enabled=false`, то я бы всё-таки хотя бы в одном тесте его включил.
+И если, например, у вас на эндпоинт можно сходить 10 раз в минуту, то сходил бы 11 раз.
+А то может оказаться, что от рейтлимитинга у вас после миграции остался только кусок ямлика с описанием того, как вы хотели бы ограничивать количество запросов.
+
+== Заключение
+
+Забавно получилось с обработкой ошибок в Trainer Advisor.
+Я в своё время специально написал тест, проверяющий, что в случае непредвиденной ошибки пользователю отрендерится моя HTML-ка.
+А при миграции на Spring Boot 4 меня спас тест, проверяющий, что в случае *вполне предвиденной* ошибки пользователю эта же самая HTML-ка *не* отрендерится:)
+
+Причём если бы во втором тесте я проверял ровно то, что у меня написано в названии теста, то он бы прекрасно прошёл.
+
+В xref:/posts/26/10/migrating-to-sb-4-p4.adoc#jdbc-audit[следующем посте] расскажу про проблемы с миграцией на Spring Data JDBC 4 и в частности про то, как я умудрился сломать тест, который должен был сломаться в 2099-м году.

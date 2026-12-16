@@ -1,0 +1,452 @@
+---
+title: "Мигрируем на Spring Boot 4. Что может пойти не так, если у вас есть Spring Data JDBC"
+linkTitle: "Spring Boot 4. Spring Data JDBC"
+description: "Как я в процессе миграции на Spring Data JDBC 4 сначала сломал аудитинг, потом починил его и тем самым сломал тест, который должен был проработать до 2099-го года."
+date: 2026-10-16T12:00:00+07:00
+draft: false
+sb4_part: 4
+sb4_topic: Spring Data JDBC
+tags:
+- spring-boot
+- spring-data-jdbc
+- kotlin
+- testing
+stylesheets:
+- css/code-comparison.css
+---
+:source-highlighter: rouge
+:rouge-theme: github
+:icons: font
+:sectlinks:
+:relfilesuffix: /
+:toc:
+:toclevels: 3
+:toc-title: Содержание
+
+В одном из моих проектов есть метод API, возвращающий постранично список пользователей, отсортированный по дате регистрации от новых к старым.
+И в одном из тестов этого метода мне понадобилось, чтобы первым в списке гарантированно оказался вполне конкретный пользователь.
+
+Я эту задачу решил довольно просто - при сетапе фикстуры задал ему вот такую дату регистрации.
+
+[source,kotlin]
+----
+val registrationDate = Instant.parse("2099-12-06T14:11:17.620656Z")
+----
+
+Я исходил из того, что к моменту, когда этот тест сломается, меня это уже вряд ли будет волновать:)
+
+Но я не учёл, что до декабря 2099-го года мне ещё предстоит мигрировать на Spring Boot 4.
+
+В общем, в продолжение постов про xref:/posts/26/04/migrating-to-sb-4-p1.adoc[автоконфигурации и Jackson], xref:/posts/26/07/migrating-to-sb-4-p2.adoc[Kotlin] и xref:/posts/26/08/migrating-to-sb-4-p3.adoc[веб] расскажу, что у меня поломалось при миграции на Spring Data JDBC 4 (далее - SDJ).
+
+== Если есть Spring Data JDBC ...
+
+[#dialect]
+=== ... и вы сами определяете диалект
+
+В одном из проектов я в наследнике `AbstractJdbcConfiguration` явно указываю, что работать буду с PostgreSQL.
+
+[source,kotlin]
+----
+@Bean
+override fun jdbcDialect(operations: NamedParameterJdbcOperations): Dialect {
+    return JdbcPostgresDialect.INSTANCE
+}
+----
+
+После миграции этот код перестал компилироваться из-за изменения возвращаемого типа `jdbcDialect` в базовом классе.
+
+[source,text]
+----
+Return type of 'jdbcDialect' is not a subtype of the return type
+of the overridden member 'fun jdbcDialect(
+    operations: NamedParameterJdbcOperations
+): JdbcDialect'
+----
+
+В данном случае лечится это заменой `Dialect` на `JdbcDialect` в сигнатуре метода, т.к. я и так уже возвращаю `JdbcPostgresDialect`.
+
+[source,kotlin,highlight=2]
+----
+@Bean
+override fun jdbcDialect(operations: NamedParameterJdbcOperations): JdbcDialect {
+    return JdbcPostgresDialect.INSTANCE
+}
+----
+
+А вот в другом проекте я использовал `PostgresDialect` и там мне пришлось поменять ещё и сам диалект.
+
+++++
+{{< migration-map "SDJ 3" "SDJ 4" >}}
+org.springframework.data.relational.core.dialect.Dialect | org.springframework.data.jdbc.core.dialect.JdbcDialect
+PostgresDialect.INSTANCE | JdbcPostgresDialect.INSTANCE
+{{< /migration-map >}}
+++++
+
+Нюанс заключается в том, что `JdbcDialect` был и в SDJ 3, а `Dialect` остался и в SDJ 4.
+И если вы где-то обошлись без наследования от `AbstractJdbcConfiguration` и просто объявили бин типа `Dialect`, то у вас всё прекрасно скомпилируется.
+А вот при поиске бина по типу `JdbcDialect` у Spring-а могут возникнуть проблемы.
+
+Поэтому я бы порекомендовал явно поискать по проекту упоминания обоих классов из левой колонки.
+
+[#data-access-strategy]
+=== ... и вы руками собираете DefaultDataAccessStrategy
+
+В конструктор `DefaultDataAccessStrategy` добавили седьмой параметр - `QueryMappingConfiguration`.
+
+[source,kotlin,highlight=8]
+----
+DefaultDataAccessStrategy(
+    SqlGeneratorSource(context, converter, dialect),
+    context,
+    converter,
+    jdbcOperations,
+    SqlParametersFactory(context, converter),
+    InsertStrategyFactory(jdbcOperations, dialect),
+    DefaultQueryMappingConfiguration()
+)
+----
+
+С помощью `QueryMappingConfiguration` можно указать, каким `RowMapper`-ом маппить результат запроса на объект заданного типа.
+Если вы этой фичей пользуетесь, то седьмым аргументом надо передать вашу конфигурацию.
+
+Я ей не пользуюсь, поэтому вся миграция у меня свелась к дописыванию одной строчки с созданием пустого `org.springframework.data.jdbc.repository.config.DefaultQueryMappingConfiguration`.
+Правда, в пяти местах.
+
+Ну и для совсем уж гурманов, которые, как и я в xref:/posts/23/11/trainer-advisor.adoc[Trainer Advisor], унаследовались от `SimpleJdbcRepository` и руками создают `BasicPersistentEntity` - `TypeInformation` переехал из `org.springframework.data.util` в `org.springframework.data.core`.
+
+[#duplicate-key]
+=== ... и вы обрабатываете нарушения ограничений уникальности
+
+В SDJ 3 меня довольно сильно напрягала обработка тривиальной, казалось бы, ситуации "пользователь с таким логином уже зарегистрирован".
+
+Допустим, у нас в таблице пользователей есть два уникальных ключа - генерируемый БД первичный ключ и логин.
+Соответственно, для того, чтобы обеспечить уникальность логинов, достаточно завести на логин уникальный индекс и при регистрации пользователя обработать `DuplicateKeyException`.
+
+А вот что я получу при попытке вставить в БД с помощью SDJ 3 двух пользователей с одинаковым логином.
+
+[source,text]
+----
+org.springframework.data.relational.core.conversion.DbActionExecutionException:
+Failed to execute InsertRoot{...}
+    at org.springframework.data.jdbc.core.AggregateChangeExecutor.execute(...)
+    ...
+Caused by: org.springframework.dao.DuplicateKeyException: ...
+----
+
+`DuplicateKeyException` тут, в принципе, есть.
+Правда, для того, чтобы его обработать, мне в нескольких местах пришлось написать примерно такую конструкцию.
+
+[source,kotlin]
+----
+try {
+    users.save(user)
+} catch (ex: DbActionExecutionException) {
+    if (ex.cause is DuplicateKeyException) {
+        throw LoginAlreadyTaken(user.login, ex)
+    }
+    throw ex
+}
+----
+
+В какой-то момент мне это дело надоело и я запилил свой `PersistenceExceptionTranslator`, который из `DbActionExecutionException` доставал завёрнутый в него `DataAccessException`.
+
+А теперь до решения этой проблемы https://github.com/spring-projects/spring-data-relational/pull/1956[дошли руки и у разработчиков SDJ].
+И в SDJ 4 можно наконец-то написать ровно то, что я изначально и хотел написать.
+
+[source,kotlin]
+----
+try {
+    users.save(user)
+} catch (ex: DuplicateKeyException) {
+    throw LoginAlreadyTaken(user.login, ex)
+}
+----
+
+Так что если вы в своё время воспользовались моим советом из вики, то теперь транслятор можно выкинуть.
+
+А если вы, как и я, где-то обрабатывали `DbActionExecutionException` руками, то поищите по проекту `DbActionExecutionException` и `ex.cause is DuplicateKeyException`.
+Потому что сам класс в 4.0.3 никуда не делся и первый вариант кода прекрасно компилируется.
+Вот только в `catch` при попытке зарегистрироваться с занятым логином вы больше не попадёте.
+
+Ну и на всякий случай обращу внимание, что если у вас помимо логина уникальным должен быть ещё и, например, e-mail, то вам, как и раньше, придётся разбираться, какое именно ограничение нарушено.
+А то будет довольно обидно подбирать себе всё новые и новые логины, когда у вас занят e-mail:)
+
+[NOTE]
+====
+*См. также по теме*
+
+* https://ergowiki.azhidkov.pro/docs/patterns/sdj/exception-translation/[Как извлечь исходное исключение из DbActionExecutionException в Spring Data JDBC]
+====
+
+[#temporal]
+=== ... и вы конвертируете Timestamp в Temporal
+
+В одном из проектов SDJ при вычитывании данных из БД не смог сконвертировать `java.sql.Timestamp` в `java.time.temporal.Temporal`.
+По этому поводу я в процессе миграции сделал себе пометку "Убрали встроенные конвертеры для java.sql.Timestamp".
+
+И вот сейчас, в процессе написания поста, я решил проверить, а действительно ли их убрали.
+Взял `ConversionService` из `JdbcConverter` и попробовал сконвертировать один и тот же `Timestamp` сначала в `Instant`, а потом в `Temporal`.
+
+[source,kotlin]
+----
+val timestamp = Timestamp.from(Instant.now())
+
+conversionService.convert(timestamp, Instant::class.java)
+conversionService.convert(timestamp, Temporal::class.java)
+----
+
+На дефолтных конфигурациях SDJ 3.5.9 и 4.0.3 я получил совершенно одинаковый результат.
+Первый вызов вернул мне `Instant`, а второй свалился с `ConverterNotFoundException`.
+
+В общем, зря я наговаривал на разработчиков SDJ:)
+Почему в моём проекте с его довольно развесистой конфигурацией эта проблема вылезла именно после миграции, я так и не выяснил.
+
+А починил я её, добавив в `JdbcCustomConversions` в компанию к конвертерам для jsonb ещё один конвертер.
+В отличие от xref:/posts/26/07/migrating-to-sb-4-p2.adoc#converter[конвертера из второго поста] этот всегда возвращает ненуллабельное значение.
+
+[source,kotlin]
+----
+@ReadingConverter
+class TimestampToTemporalReadingConverter : Converter<Timestamp, Temporal> {
+
+    override fun convert(source: Timestamp): Temporal = source.toInstant()
+
+}
+----
+
+Если вы конфигурируете SDJ через `AbstractJdbcConfiguration`, то для его регистрации можно переопределить метод `userConverters`.
+
+[source,kotlin]
+----
+override fun userConverters(): List<*> =
+    super.userConverters() + TimestampToTemporalReadingConverter()
+----
+
+Прежде чем копипастить к себе этот конвертер, имейте в виду, что `LocalDateTime` - это тоже `Temporal`.
+А этот конвертер вам всегда будет возвращать `Instant`.
+Так что я бы для начала посмотрел, нельзя ли уточнить тип самого поля.
+
+[NOTE]
+====
+*См. также по теме*
+
+* https://ergowiki.azhidkov.pro/docs/patterns/sdj/base-jackson-converter/[Как настроить конвертеры для jsonb в Spring Data JDBC]
+====
+
+[#jdbc-callbacks]
+=== ... и у вас несколько комплектов репозиториев
+
+Мне нравится, что я могу разбить систему на модули, в каждом модуле завести свою модель данных и свой комплект репозиториев для работы с этой моделью.
+
+А в одном из проектов у меня ещё и несколько `DataSource`-ов.
+И для того, чтобы репозитории каждого модуля ходили в нужную БД, я в `@EnableJdbcRepositories` явно указал, какие бины для этого надо использовать.
+
+[source,kotlin]
+----
+@Configuration
+@EnableJdbcRepositories(
+    basePackages = ["example.profiles"],
+    jdbcOperationsRef = "profilesJdbcOperations",
+    dataAccessStrategyRef = "profilesDataAccessStrategy",
+    transactionManagerRef = "profilesTransactionManager"
+)
+class ProfilesRepositoriesConfig
+----
+
+После миграции на SDJ 4 данные по-прежнему замечательно писались в нужную БД и читались из неё.
+Но у меня втихую отвалился аудитинг.
+
+Допустим, у пользователя из примера с регистрацией есть ещё пара полей - дата создания и дата последнего изменения.
+
+[source,kotlin]
+----
+@Table("users")
+data class User(
+    @Id val id: Long? = null,
+    val login: String,
+    @CreatedDate val createdDateTime: Instant? = null,
+    @LastModifiedDate val updatedAt: Instant? = null
+)
+----
+
+Включаем аудитинг с помощью `@EnableJdbcAuditing`, сохраняем нового пользователя, лезем в БД - в обеих колонках `null`.
+Меняем логин, сохраняем пользователя, лезем в БД - в обеих колонках по-прежнему `null`.
+
+Полез разбираться и выяснил, что `RelationalAuditingCallback`, который, собственно, и проставляет значения этих полей, у меня вообще не вызывается.
+
+Оказалось, что в SDJ 4 параметры `jdbcOperationsRef` и `dataAccessStrategyRef` https://docs.spring.io/spring-data/relational/reference/api/java/org/springframework/data/jdbc/repository/config/EnableJdbcRepositories.html[задепрекейтили].
+И теперь можно самому собрать `JdbcAggregateTemplate` и передать в `@EnableJdbcRepositories` ссылку на него.
+
+Для этого я в ту же конфигурацию, в которой собирал `profilesDataAccessStrategy`, добавил ещё один бин.
+
+[source,kotlin]
+----
+@Bean
+fun profilesJdbcAggregateOperations(
+    publisher: ApplicationEventPublisher,
+    context: RelationalMappingContext,
+    converter: JdbcConverter,
+    @Qualifier("profilesDataAccessStrategy") strategy: DataAccessStrategy
+): JdbcAggregateOperations =
+    JdbcAggregateTemplate(publisher, context, converter, strategy)
+----
+
+И в `@EnableJdbcRepositories` заменил две ссылки на `JdbcOperations` и `DataAccessStrategy` одной ссылкой на `JdbcAggregateOperations`.
+
+[source,kotlin,highlight=4]
+----
+@Configuration
+@EnableJdbcRepositories(
+    basePackages = ["example.profiles"],
+    jdbcAggregateOperationsRef = "profilesJdbcAggregateOperations",
+    transactionManagerRef = "profilesTransactionManager"
+)
+class ProfilesRepositoriesConfig
+----
+
+И аудитинг заработал.
+
+Причём я в `JdbcAggregateTemplate` вообще ни одного колбэка не передал.
+Откуда же он их взял?
+
+Тут есть довольно хитрая, на мой взгляд, завязка на реализацию интерфейса `ApplicationEventPublisher`.
+В качестве реализации этого интерфейса Spring мне инжектит сам `ApplicationContext`.
+А `JdbcAggregateTemplate` в конструкторе проверяет `publisher instanceof ApplicationContext` и если это так, то сам у себя вызывает `setApplicationContext`.
+В этом методе он, собственно, и собирает из контекста колбэки.
+
+Т.е. хотя `JdbcAggregateTemplate` и реализует `ApplicationContextAware`, в моём случае он получает контекст уже в конструкторе.
+А бином я его сделал для того, чтобы иметь возможность сослаться на него по имени из `@EnableJdbcRepositories`.
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/23/01/jpa-to-jdbc-migration.adoc[Почему я продолжаю использовать Spring Data JDBC]
+* https://ergowiki.azhidkov.pro/docs/models/aggregate-relational-model/[Как устроена агрегатно-реляционная модель данных]
+====
+
+[#jdbc-audit]
+=== ... и вы сами проставляете даты создания и изменения
+
+Как только я починил аудитинг, у меня тут же поломались тесты, которые с неработающим аудитингом прекрасно проходили:)
+
+Дело в том, что в нескольких местах я по наличию даты последнего изменения определяю, редактировал ли кто-нибудь объект с момента его создания.
+А SDJ при создании объекта заботливо проставляет ему заодно и дату последнего изменения.
+
+Лечится это выставлением флажка `modifyOnCreate` в `false`.
+
+[.code-comparison]
+--
+.Было
+[.comparison-example,caption=""]
+====
+[source,kotlin]
+----
+@EnableJdbcAuditing
+----
+====
+
+.Стало
+[.comparison-example,caption=""]
+====
+[source,kotlin]
+----
+@EnableJdbcAuditing(modifyOnCreate = false)
+----
+====
+--
+
+Я, кстати, в процессе миграции грешил на то, что поменялось дефолтное значение `modifyOnCreate`.
+Но проверил - и в 3.5.9, и в 4.0.3 оно равно `true`.
+
+Ну и теперь можно вернуться к пользователю из 2099-го года.
+
+Я на H2 и SDJ 4.0.3 попробовал вставить пользователя с датой регистрации из начала поста и `updatedAt = null`, а через минуту его проапдейтить.
+И проделал это с тремя разными конфигурациями.
+
+. Со старой конфигурацией репозиториев, в которой я передавал ссылки на два бина - `JdbcOperations` и `DataAccessStrategy`.
+. С новой конфигурацией, в которой я передавал ссылку на готовый `JdbcAggregateTemplate`.
+. С той же новой конфигурацией и `modifyOnCreate = false`.
+
+Для наглядности время зафиксировал на 00:00 при вставке и на 00:01 при апдейте.
+Во второй колонке таблички оставил только год из `createdDateTime`, в третьей - время из `updatedAt` после вставки и после апдейта.
+
+[cols="3,2,3",options="header"]
+|===
+|Настройки
+|Создан
+|Изменён
+
+|Два бина
+|2099
+|null → null
+
+|Шаблон
+|2026
+|00:00 → 00:01
+
+|Шаблон, флаг снят
+|2026
+|null → 00:01
+|===
+
+С датой последнего изменения я таким образом разобрался.
+Правда, нашёлся ровно один класс, для которого мне надо было проставлять дату последнего изменения сразу при создании объекта.
+Но для него я просто задал дефолтное значение на уровне модели.
+
+[source,kotlin]
+----
+@LastModifiedDate
+val updatedAt: Instant? = Instant.now()
+----
+
+А вот теперь обратите внимание на вторую колонку таблички.
+
+До тех пор, пока у меня не работал аудитинг, мой пользователь замечательно регистрировался в декабре 2099-го года.
+А как только я починил аудитинг, он стал регистрироваться сегодня, вне зависимости от того, что я ему там в конструктор передал.
+И `modifyOnCreate = false` тут ничем не поможет, т.к. к `@CreatedDate` этот флажок никакого отношения не имеет.
+
+В проде, собственно, именно такого поведения я от SDJ и хочу.
+А вот в тестах у меня оказалось два разных юзкейса.
+
+В тесте на пагинацию мне на самом деле пофигу, когда зарегистрировался пользователь.
+Мне надо запросить страницу списка пользователей *начиная с этого пользователя* и проверить, что первым в списке мне вернулся он же.
+Поэтому я после вставки просто перечитал пользователя из БД и в параметры запроса передал ту дату, которая реально записалась в БД.
+
+А вот в ряде других тестов мне надо вставить в БД фикстуру с вполне конкретными датами регистрации пользователей.
+И так как при сетапе фикстуры я зачастую генерирую целое дерево объектов, перспектива выкинуть репозиторий и написать руками все `INSERT`-ы меня совершенно не прельщала.
+
+В итоге я по-прежнему вставляю всех пользователей с помощью `saveAll`.
+А для тех, кому в тесте явно задана дата регистрации, дополнительно выполняю батч из `UPDATE`-ов.
+
+[source,sql]
+----
+UPDATE users
+   SET created_date_time = :createdDateTime
+ WHERE id = :id
+----
+
+Т.е. сначала я пишу код, который проставляет дату регистрации, потом конфигурирую SDJ так, чтобы он эту дату перетёр, а потом пишу код, который восстанавливает перетёртую дату регистрации.
+
+Хорошо хоть всё это безобразие инкапсулировано в одном месте:)
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/24/04/trainer-advisor-testing-test-setup-generate-fixture.adoc#_генерация_сложных_агрегатов[Как сгенерировать сложный агрегат для теста]
+* xref:/posts/24/04/trainer-advisor-testing-test-setup-generate-fixture.adoc#_вставка_фикстуры_теста[Как вставить тестовую фикстуру в БД]
+====
+
+== Заключение
+
+Казалось бы, какой смысл писать тест на то, что Spring Data проставляет дату создания в поле, помеченное `@CreatedDate`?
+Это же мы таким образом будем тестировать Spring Data.
+
+А у меня, как выяснилось, вполне хватает квалификации сконфигурировать Spring Data так, чтобы репозитории и писали, и читали данные, а аудитинг при этом не работал:)
+
+Поэтому если вы руками конфигурируете несколько наборов репозиториев, я бы ещё на SDJ 3 для каждого из них проверил, что в итоге записывается в БД в поля с датами создания и последнего изменения при вставке и при апдейте.
+А потом прогнал бы эти же тесты на SDJ 4.
+
+Ну а про то, как запустить хоть какие-нибудь тесты, если у вас при старте WireMock-а вываливается `NoSuchMethodError`, расскажу в xref:/posts/26/12/migrating-to-sb-4-p5.adoc#wiremock[последней части этой серии].

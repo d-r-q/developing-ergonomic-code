@@ -1,0 +1,460 @@
+---
+title: "Мигрируем на Spring Boot 4. Что может пойти не так, если у вас есть Kotlin"
+linkTitle: "Spring Boot 4. Kotlin"
+description: "Про нуллабельность в Spring Framework 7 и про то, как я с помощью делегирования и @JsonUnwrapped умудрился дважды сериализовать одно и то же поле."
+date: 2026-07-03T12:00:00+07:00
+draft: false
+sb4_part: 2
+sb4_topic: Kotlin
+tags:
+- spring-boot
+- kotlin
+- spring-data-jdbc
+stylesheets:
+- css/code-comparison.css
+---
+:source-highlighter: rouge
+:rouge-theme: github
+:icons: font
+:sectlinks:
+:relfilesuffix: /
+:toc:
+:toclevels: 3
+:toc-title: Содержание
+
+Все пять проектов, которые я мигрировал на Spring Boot 4, у меня написаны на Kotlin-е.
+И помимо описанных в xref:/posts/26/04/migrating-to-sb-4-p1.adoc[предыдущем посте] проблем с автоконфигурациями и Jackson-ом я огрёб ещё пачку проблем, с которыми Java-разработчики могут вообще не столкнуться.
+
+Бо́льшая часть из них связана с нуллабельностью.
+Ну и напоследок расскажу про одну забавную багу в моём коде, которую я обнаружил благодаря перенастройке Jackson-а.
+
+== Если есть Kotlin и Spring Framework ...
+
+[#generic-bounds]
+=== ... и есть свои обёртки над дженериками Spring-а
+
+Есть у меня в xref:/posts/24/06/http-api-and-design.adoc[Проекте Мариотт] вспомогательная функция, с помощью которой я возвращаю клиенту только что созданную сущность.
+
+[source,kotlin]
+----
+fun <T> created(body: T): ResponseEntity<T> =
+    ResponseEntity.status(HttpStatus.CREATED).body(body)
+----
+
+После миграции я на эти две строчки кода получил две ошибки компиляции.
+
+[source,text]
+----
+Type argument is not within its bounds: must be subtype of 'Any'.
+Return type mismatch: expected 'ResponseEntity<T>', actual 'ResponseEntity<T & Any>'.
+----
+
+Дело в том, что `<T>` в Kotlin-е - это сокращённая запись `<T : Any?>`.
+Т.е. на Spring Boot 3 я мог совершенно спокойно написать вот так.
+
+[source,kotlin]
+----
+val response = created<String?>(null)
+----
+
+Что я в данном случае создал - хз:)
+
+В Spring Framework 7 https://docs.spring.io/spring-framework/reference/core/null-safety.html[расставили аннотации JSpecify], с помощью которых в Java в том числе можно описать нуллабельность параметров типов.
+А котлиновский компилятор начиная с версии 2.1 https://docs.spring.io/spring-boot/4.0/reference/features/kotlin.html[по умолчанию учитывает эти аннотации].
+И теперь на место параметра типа `ResponseEntity` я могу подставить только ненуллабельный тип.
+Отсюда, собственно, и взялся https://kotlinlang.org/docs/generics.html#definitely-non-nullable-types[`T & Any`] - ненуллабельный вариант моего `T`.
+
+В данном случае меня это ограничение более чем устраивает, поэтому я его просто продублировал в сигнатуре своей функции.
+
+[source,kotlin,highlight=1]
+----
+fun <T : Any> created(body: T): ResponseEntity<T> =
+    ResponseEntity.status(HttpStatus.CREATED).body(body)
+----
+
+Кстати, если вы в ответ на создание сущности возвращаете 201 с пустым телом, то следующий код по-прежнему прекрасно компилируется.
+
+[source,kotlin]
+----
+val response: ResponseEntity<String> =
+    ResponseEntity.status(HttpStatus.CREATED).build()
+----
+
+И `response.body` в нём будет равен `null`.
+Потому что возможность отсутствия тела ответа уже учтена в сигнатуре `getBody()`.
+
+Аналогичным образом мне пришлось поправить обёртки над `Window<T>` и `PageImpl<T>`.
+А в тестах - extension-функцию, с помощью которой я вычитываю тело ответа из `WebTestClient`.
+
+[source,kotlin,highlight=1]
+----
+inline fun <reified T : Any> WebTestClient.ResponseSpec.responseBody(): T {
+    return returnResult(object : ParameterizedTypeReference<T>() {})
+        .responseBody
+        .blockFirst()!!
+}
+----
+
+Изменение тут ровно одно - `: Any` после `reified T`.
+Два восклицательных знака у меня тут и до миграции были.
+Если я в тесте собрался что-то проверить в теле ответа, а мне в ответ ничего не пришло, то чем раньше у меня упадёт тест, тем лучше.
+А для тестирования методов API, не возвращающих тело, у меня есть методы, возвращающие сам ответ.
+
+[NOTE]
+====
+*См. также по теме*
+
+* https://ergowiki.azhidkov.pro/docs/patterns/testing/for-response-api-methods/[Как тестировать методы API с телом ответа и без него]
+====
+
+[#converter]
+=== ... и есть свои Converter-ы
+
+Для маппинга jsonb-полей в объекты я использую пару базовых конвертеров.
+В несколько упрощённом виде конвертер для чтения у меня до миграции выглядел следующим образом.
+
+[source,kotlin]
+----
+interface JsonbToObjectReader<T : Any> : Converter<PGobject, T>
+
+class JacksonJsonbToObjectReader<T : Any>(
+    private val objectMapper: ObjectMapper,
+    private val type: KClass<T>
+) : JsonbToObjectReader<T> {
+
+    override fun convert(source: PGobject): T? =
+        if (source.isNull) {
+            null
+        } else {
+            objectMapper.readValue(source.value!!, type.java)
+        }
+
+}
+----
+
+После миграции этот код перестал компилироваться из-за вопросительного знака в возвращаемом типе `convert`.
+
+[source,text]
+----
+Return type of 'convert' is not a subtype of the return type
+of the overridden member 'fun convert(source: PGobject): T'
+----
+
+Тут у меня возник встречный вопрос - а как он до миграции компилировался?
+Я же сам написал, что `T` у меня ненуллабельный, сам унаследовался от `Converter<PGobject, T>` и сам же из `convert` возвращаю `null`.
+
+А компилировался он благодаря тому, что в Spring Framework 6 у `Converter<S, T>` метод `convert` возвращал `@Nullable T`.
+Т.е. вне зависимости от того, какой тип я подставил на место `T`, из метода можно было вернуть `null`.
+
+В Spring Framework 7 нуллабельность результата конвертации я теперь задаю сам при подстановке параметра типа.
+
+[.code-comparison]
+--
+.Spring Boot 3
+[.comparison-example,caption=""]
+====
+[source,kotlin]
+----
+interface JsonbToObjectReader<T : Any> :
+    Converter<PGobject, T>
+----
+====
+
+.Spring Boot 4
+[.comparison-example,caption=""]
+====
+[source,kotlin]
+----
+interface JsonbToObjectReader<T : Any> :
+    Converter<PGobject, T?>
+----
+====
+--
+
+Обратите внимание, что ограничение на `T` я оставил.
+Если я хочу маппить jsonb в `Address`, то мне для десериализации нужен `Address::class`.
+А вот результатом маппинга вполне может быть и `null`, если в БД адреса нет.
+
+[NOTE]
+====
+*См. также по теме*
+
+* https://ergowiki.azhidkov.pro/docs/patterns/sdj/base-jackson-converter/[Как устроены базовые конвертеры для jsonb в Spring Data JDBC]
+====
+
+[#overrides]
+=== ... и вы переопределяете методы Spring-а
+
+В xref:/posts/23/11/trainer-advisor.adoc[Trainer Advisor] у меня есть несколько кастомных реализаций метода `save` репозиториев Spring Data.
+И в них я ещё на Spring Boot 3 был вынужден писать вот такую красоту.
+
+[source,kotlin]
+----
+override fun <S : Client?> save(instance: S & Any): S & Any {
+    // ...
+}
+----
+
+После миграции все они разом перестали компилироваться с `'save' overrides nothing`.
+В данном случае изменения в Spring-е меня только порадовали, потому что всю эту гимнастику с `S & Any` теперь можно выкинуть.
+
+[source,kotlin]
+----
+override fun <S : Client> save(instance: S): S {
+    // ...
+}
+----
+
+А вот на аналогичной ошибке в `WebMvcConfigurer.addArgumentResolvers` я на какое-то время завис.
+Это метод, с помощью которого я регистрирую кастомные резолверы аргументов методов контроллеров.
+И вот что поменялось в типе его единственного параметра.
+
+++++
+{{< migration-map "Было" "Стало" >}}
+MutableList<HandlerMethodArgumentResolver?> | MutableList<HandlerMethodArgumentResolver>
+{{< /migration-map >}}
+++++
+
+Т.е. поменялась нуллабельность *элемента* списка.
+Так что если у вас метод перестал что-либо переопределять, при том что на первый взгляд сигнатуры совпадают, проверьте ещё и нуллабельность параметров типов.
+
+[#problem-detail]
+=== ... и вы используете ProblemDetail
+
+В Проекте Мариотт я формирую тело ответа с описанием ошибки из спрингового `ProblemDetail`.
+И после миграции у меня сломалась передача `problem.type` в конструктор моей ДТОшки `ErrorResponse`.
+Если выкинуть из примера всё, не имеющее отношения к проблеме, то получится одна строчка кода.
+
+[source,kotlin]
+----
+fun errorType(problem: ProblemDetail): URI = problem.type
+----
+
+[source,text]
+----
+Return type mismatch: expected 'URI', actual 'URI?'.
+----
+
+И вот тут я бы поостерёгся дописывать в конце строчки `!!` из соображений "раньше же работало".
+Потому что поменялась ещё и реализация `ProblemDetail`.
+
+[source,kotlin]
+----
+println(ProblemDetail.forStatus(400).type)
+----
+
+На Spring Framework 6.2.16 этот код выведет `about:blank`, а на 7.0.5 - `null`.
+А с точки зрения https://www.rfc-editor.org/rfc/rfc9457.html#section-3.1.1[спецификации], если в ответе нет поля `type`, клиент должен считать, что там `about:blank`.
+
+Поэтому в Проекте Мариотт я разрешил отсутствие `type` и в `ErrorResponse`, и в JSON Schema ответа.
+
+А вот если бы я в тесте по `type` проверял, что приложение вернуло именно ту ошибку, на которую я рассчитывал, то я бы явно потребовал наличия типа ошибки.
+
+[source,kotlin]
+----
+val type = requireNotNull(problem.type)
+----
+
+Ну и для полноты картины приведу ещё один пример.
+После миграции у `PasswordEncoder.encode` возвращаемый тип у меня тоже стал нуллабельным.
+Если бы я тут воспользовался предложением IDE расставить знаки вопроса по всей цепочке вызовов, то в результате получил бы возможность завести пользователя без хэша пароля.
+
+С чего бы вдруг в результате обновления версии Spring-а у меня поменялись требования к пользователю?
+В общем, тут я предпочёл упасть при попытке закодировать пароль.
+
+[NOTE]
+====
+*См. также по теме*
+
+* https://ergowiki.azhidkov.pro/docs/patterns/http-json-api/error-response-body-format/[Как устроено тело ответа API при ошибке]
+* xref:/posts/24/03/kotlin-data-processing.adoc#_упражнение_1_достаём_значение_по_цепочке_нуллабельных_объектов[Как в Kotlin получить значение по цепочке нуллабельных объектов]
+====
+
+[#java-setter]
+=== ... и вы пользуетесь синтаксическим сахаром для сеттеров
+
+Больше всего меня озадачила ошибка компиляции, которую я получил в конфигурации Spring Security.
+
+[source,kotlin]
+----
+fun tokens(dataSource: DataSource) =
+    JdbcTokenRepositoryImpl().apply {
+        this.dataSource = dataSource
+    }
+----
+
+[source,text]
+----
+'val' cannot be reassigned.
+----
+
+Как так `val`?
+Лезу в `JdbcTokenRepositoryImpl`, оттуда в базовый https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/jdbc/core/support/JdbcDaoSupport.html[`JdbcDaoSupport`] - и геттер, и сеттер на месте.
+
+Но если перевести сигнатуры геттера и сеттера с Java на Kotlin, то получится следующая картина.
+
+[source,kotlin]
+----
+interface DataSourceAware {
+
+    fun getDataSource(): DataSource?
+
+    fun setDataSource(dataSource: DataSource)
+
+}
+----
+
+Т.е. из геттера я могу получить `null`, а передать его в сеттер не могу.
+И какой в этом случае должен быть тип у синтетического https://kotlinlang.org/docs/java-interop.html[свойства] `dataSource`?
+У `var dataSource: DataSource` будет врать геттер, а у `var dataSource: DataSource?` - сеттер.
+
+В общем, на Kotlin 2.3.10 со Spring Framework 7.0.5 читать `dataSource` как свойство я по-прежнему могу, а сеттер пришлось вызвать явно.
+
+[source,kotlin]
+----
+fun tokens(dataSource: DataSource) =
+    JdbcTokenRepositoryImpl().apply {
+        setDataSource(dataSource)
+    }
+----
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/26/08/migrating-to-sb-4-p3.adoc#dao-authentication-provider[Что изменилось в настройке DaoAuthenticationProvider в Spring Security 7]
+====
+
+[#overloads]
+=== ... и есть вызовы перегруженных методов
+
+В паре мест после миграции котлиновский компилятор перестал понимать, какой из перегруженных методов я хочу вызвать.
+
+[source,kotlin]
+----
+fun uri(builder: UriBuilder, slugs: List<String>): URI =
+    builder.queryParam("slugs", slugs).build()
+----
+
+[source,text]
+----
+Overload resolution ambiguity between candidates:
+fun queryParam(name: String, vararg values: Any): UriBuilder
+fun queryParam(name: String, values: (Mutable)Collection<*>?): UriBuilder
+----
+
+И ведь действительно, `List<String>` можно передать и в качестве коллекции значений, и в качестве одного значения типа `Any`.
+
+Мне в данном случае нужно было получить `?slugs=one&slugs=two`, поэтому я явно разложил список на отдельные аргументы.
+
+[source,kotlin]
+----
+fun uri(builder: UriBuilder, slugs: List<String>): URI =
+    builder.queryParam("slugs", *slugs.toTypedArray()).build()
+----
+
+Со вторым случаем, на мой взгляд, получилось несколько смешнее.
+
+[source,kotlin]
+----
+fun error(body: ErrorResponse, status: Int) =
+    ResponseEntity(body, null, status)
+----
+
+В Spring Framework 7 у `ResponseEntity` есть два подходящих конструктора - один с `HttpHeaders?`, второй с `MultiValueMap<String, String>?`.
+И `null` прекрасно подходит и в тот, и в другой.
+
+Я в процессе миграции, не приходя в сознание, поменял `null` на `null as HttpHeaders?`.
+А сейчас, в процессе написания поста, до меня дошло, что если я не хочу передавать заголовки, то их можно просто не передавать:)
+
+[source,kotlin]
+----
+fun error(body: ErrorResponse, status: Int) =
+    ResponseEntity.status(status).body(body)
+----
+
+== Если есть Kotlin и Jackson ...
+
+[#delegation]
+=== ... и есть делегирование реализации интерфейса
+
+Ну и напоследок про багу, которую я в процессе миграции на Spring Boot 4 обнаружил в своём коде.
+
+В одном из проектов у меня есть API для выгрузки событий десятка разных типов.
+И у всех этих событий есть набор общих полей, например идентификатор события.
+Чтобы не дублировать описание этих полей в каждом классе, я вынес их в отдельную ДТОшку, а для доступа к ним воспользовался котлиновским https://kotlinlang.org/docs/delegation.html[делегированием].
+
+Для примера оставлю одно общее поле `id` и одно специфичное для конкретного типа события - `duration`.
+
+[source,kotlin]
+----
+interface HasId {
+    val id: Long
+}
+
+data class Meta(override val id: Long) : HasId
+
+data class Event(
+    @get:JsonUnwrapped
+    val meta: Meta,
+    val duration: Int
+) : HasId by meta
+----
+
+`@JsonUnwrapped` нужен, чтобы клиенту не пришлось писать `event.meta.id`.
+А `by meta` - чтобы мне самому не пришлось писать `event.meta.id`:)
+
+И вот в процессе перенастройки маппера я включил `StreamWriteFeature.STRICT_DUPLICATE_DETECTION` и при первой же попытке выгрузить события получил 500-ку.
+
+[source,text]
+----
+tools.jackson.core.exc.StreamWriteException: Duplicate Object property "additionalDate"
+----
+
+В оригинале у меня задублировалось поле `additionalDate`, а в примере выше - `id`.
+При том что в самом классе `Event` слово `id` вообще ни разу не встречается!
+
+А вот так выглядит результат сериализации `Event(Meta(42), 15)` с выключенной проверкой дублей.
+
+[source,json]
+----
+{"duration":15,"id":42,"id":42}
+----
+
+Дело в том, что для реализации `HasId` котлиновский компилятор сгенерировал мне в `Event` метод `getId()`, который делегирует вызов `meta.getId()`.
+И Jackson честно сериализовал `id` два раза - один раз в процессе разворачивания `meta` и второй раз как свойство самого `Event`.
+
+В итоге делегирование я выкинул, а чтобы не переписывать весь код, в котором я обращаюсь к `event.id`, завёл на верхнем уровне extension property.
+
+[source,kotlin]
+----
+data class Event(
+    @get:JsonUnwrapped
+    val meta: Meta,
+    val duration: Int
+)
+
+val Event.id get() = meta.id
+----
+
+В результате `event.id` в Kotlin-е по-прежнему работает, а метода `getId()` у `Event` с точки зрения Java и, соответственно, Jackson-а больше нет.
+Ну и передать `Event` туда, где ожидается `HasId`, я теперь тоже не могу.
+
+Кстати, проверку дублей я включил сам.
+Так что если вы тоже используете `@JsonUnwrapped` в компании с делегированием, то я бы прямо сейчас проверил, что вы отправляете клиентам:)
+
+[NOTE]
+====
+*См. также по теме*
+
+* xref:/posts/26/04/migrating-to-sb-4-p1.adoc#_и_есть_конфигурация_objectmapper[Как настроить ObjectMapper в Jackson 3]
+* https://ergowiki.azhidkov.pro/docs/patterns/kotlin/top-level-declarations/[Когда стоит объявлять функции и свойства на верхнем уровне в Kotlin]
+====
+
+== Заключение
+
+Вообще, на мой взгляд, история с `ProblemDetail` - довольно хорошая иллюстрация того, зачем описывать нуллабельность в сигнатурах методов.
+
+Поменял я версию Spring-а, а компилятор меня ткнул носом ровно в то место, в котором мне надо было разобраться, откуда у меня раньше брался тип ошибки и что я теперь буду отдавать клиентам.
+
+В xref:/posts/26/08/migrating-to-sb-4-p3.adoc#multipart[следующем посте] расскажу, каким образом интеграция с Google Calendar в Trainer Advisor повлияла на обработку ошибки загрузки слишком большого файла.

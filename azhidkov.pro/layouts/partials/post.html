@@ -32,6 +32,10 @@
 
     {{ partial "blog-subscribe-note.html" . }}
 
+    {{ if .Params.sb4_part }}
+      {{ partial "spring-boot-4-series.html" . }}
+    {{ end }}
+
     {{ .Content }}
   </article>
 
