@@ -499,3 +499,11 @@ return objectMapper.readValue(responseBody, ReservationSuccess::class.java)
 В общем, мой основной совет по миграции на Spring Boot 4 - писать тесты ещё на Spring Boot 3.
 
 Ну и если вам интересно, как у меня пройдёт миграция на Spring Boot — подписывайтесь на https://t.me/ergonomic_code[канал "Эргономичный код"] — я об этом приключении обязательно напишу.
+
+== Читайте также
+
+* xref:/posts/24/03/trainer-advisor-testing-theory.adoc#_что_такое_хороший_тест[Что такое хороший тест?]
+* xref:/posts/21/03/210321-project-l-testing.adoc#_апи_тесты[АПИ-тесты в Проекте Л]
+* https://ergowiki.azhidkov.pro/docs/principles/testing/test-observalbe-behaviour/[Тесты должны работать через публичное АПИ] (вики)
+* https://t.me/ergonomic_code/500[Как тестировать клиентов внешних систем и когда использовать WireMock] (Telegram)
+* https://t.me/ergonomic_code/255[Как проходила миграция Проекта Э на Spring Boot 3] (Telegram)
