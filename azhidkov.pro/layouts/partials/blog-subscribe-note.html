@@ -7,7 +7,7 @@
         </td>
         <td class="content">
           <div class="paragraph">
-            <p>Следить за обновлениями блога можно в канале &quot;Эргономичный код&quot; в <a href="https://t.me/ergonomic_code">Telegram</a> и <a href="https://max.ru/id544512614458_biz">Max</a>.</p>
+            <p>Следить за обновлениями блога можно в канале &quot;{{ .Site.Params.telegram_channel_name }}&quot; в <a href="{{ .Site.Params.telegram_channel_link }}">Telegram</a>{{ with .Site.Params.max_link }} и <a href="{{ . }}">Max</a>{{ end }}.</p>
           </div>
         </td>
       </tr>
