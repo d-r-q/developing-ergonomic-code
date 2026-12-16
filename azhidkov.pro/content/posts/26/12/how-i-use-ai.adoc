@@ -10,6 +10,7 @@ tags:
 :rouge-theme: github
 :icons: font
 :sectlinks:
+:relfilesuffix: /
 :toc:
 :toclevels: 4
 :toc-title: Содержание
@@ -411,3 +412,12 @@ Feature: Метод API обновления пользователя (PATCH /us
 
 Так что, судя по всему, наиболее качественные результаты даёт именно связка эксперта с глубоким погружением в работу и ИИ.
 Поэтому я пока что продолжу работать в текущем направлении — превращать ИИ в инструмент, который усиливает меня в создании качественного ПО.
+
+== Читайте также
+
+* xref:/posts/26/12/ai-speed-up.adoc[Эффект от внедрения ИИ]
+* xref:/posts/26/12/how-to-write-high-quality-code.adoc[Эргономичный подход — это технология производства качественного ПО]
+* xref:/posts/23/12/project-e-dev-guideline.adoc[Гайдлайн разработчика Проекта Э]
+* https://ergowiki.azhidkov.pro/docs/production-code/ergo-code-imperatives/[Императивы эргономичного кода] (вики)
+* https://t.me/ergonomic_code/661[Как я начинал разрабатывать с помощью ИИ] (Telegram)
+* https://t.me/ergonomic_code/679[ИИ-похмелье] (Telegram)
